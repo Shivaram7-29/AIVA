@@ -1,4 +1,4 @@
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Header
 from fastapi.middleware.cors import CORSMiddleware
 
 from pydantic import BaseModel, Field
@@ -16,13 +16,18 @@ import groq
 from dotenv import load_dotenv
 import hashlib
 import datetime
+import math
+import random
 import re as stdlib_re
 import threading
 import tempfile
 import uuid
 from collections import deque
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from concurrent.futures import ThreadPoolExecutor
+
+from coding_router import recover_interrupted_coding_attempts, router as coding_router
 
 try:
     from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
@@ -35,7 +40,14 @@ except ImportError:
 # Load environment variables from .env file
 load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 
-app = FastAPI(title="InterviewAI Backend")
+@asynccontextmanager
+async def _app_lifespan(_app: FastAPI):
+    _recover_interrupted_aptitude_attempts()
+    recover_interrupted_coding_attempts()
+    yield
+
+
+app = FastAPI(title="InterviewAI Backend", lifespan=_app_lifespan)
 
 # Allow React frontend (localhost:5173) to call this API
 app.add_middleware(
@@ -45,6 +57,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.include_router(coding_router)
 
 # ---------- Configure Groq AI (FREE — no billing required) ----------
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
@@ -117,6 +130,25 @@ class GroqTokenBudget:
         with self._lock:
             self._purge(now)
             return sum(tokens for _timestamp, tokens in self._reservations)
+
+    def estimated_wait_seconds(self, tokens: int) -> float:
+        """Estimate seconds reserve(tokens) would block under the rolling TPM budget."""
+        tokens = max(1, int(tokens))
+        if tokens > self.budget:
+            return float("inf")
+        with self._lock:
+            now = time.monotonic()
+            self._purge(now)
+            used = sum(item_tokens for _timestamp, item_tokens in self._reservations)
+            if used + tokens <= self.budget:
+                return 0.0
+            need_to_free = used + tokens - self.budget
+            freed = 0
+            for ts, item_tokens in self._reservations:
+                freed += item_tokens
+                if freed >= need_to_free:
+                    return max(0.05, ts + self.window_seconds - now + 0.25)
+            return self.window_seconds
 
     def reserve(self, tokens: int) -> None:
         tokens = max(1, int(tokens))
@@ -486,7 +518,9 @@ def _cache_groq_result(cache_key: str, content: str, finish_reason: str) -> None
 
 
 def _groq_chat_once(model: str, prompt: str, max_tokens: int,
-                    json_mode: bool, temperature: float) -> tuple:
+                    json_mode: bool, temperature: float,
+                    use_cache: bool = True,
+                    reasoning_effort: Optional[str] = None) -> tuple:
     """Single Groq chat completion with full error handling.
 
     Returns (content: str, finish_reason: str).
@@ -506,12 +540,15 @@ def _groq_chat_once(model: str, prompt: str, max_tokens: int,
     )
     if json_mode:
         kwargs["response_format"] = {"type": "json_object"}
+    if reasoning_effort and "gpt-oss" in model.lower():
+        kwargs["reasoning_effort"] = reasoning_effort
 
     cache_key = _groq_cache_key(model, prompt, max_tokens, json_mode, temperature)
-    cached = _get_cached_groq_result(cache_key)
-    if cached is not None:
-        print("[Groq] cache hit — no tokens reserved")
-        return cached
+    if use_cache:
+        cached = _get_cached_groq_result(cache_key)
+        if cached is not None:
+            print("[Groq] cache hit — no tokens reserved")
+            return cached
 
     request_tokens = (
         _estimate_tokens(_GROQ_SYSTEM_PROMPT)
@@ -534,7 +571,8 @@ def _groq_chat_once(model: str, prompt: str, max_tokens: int,
                     f"{response_headers['x-ratelimit-remaining-tokens']} "
                     f"reset={response_headers.get('x-ratelimit-reset-tokens', 'unknown')}"
                 )
-            _cache_groq_result(cache_key, content, finish_reason)
+            if use_cache:
+                _cache_groq_result(cache_key, content, finish_reason)
             return content, finish_reason
 
         except groq.AuthenticationError:
@@ -610,6 +648,11 @@ def _groq_chat_once(model: str, prompt: str, max_tokens: int,
                            "The resume/job payload was compacted but this model "
                            "still rejected it; try a shorter resume.",
                 )
+            if "reasoning" in body.lower() and "reasoning_effort" in kwargs:
+                print("[WARN] Groq rejected reasoning_effort — retrying without reasoning_effort")
+                kwargs.pop("reasoning_effort", None)
+                groq_token_budget.reserve(request_tokens)
+                continue
             if "json" in body.lower() and json_mode:
                 # Retry once WITHOUT json mode — the caller's parser handles fences.
                 print("[WARN] Groq rejected JSON mode — retrying without response_format")
@@ -631,7 +674,9 @@ def _groq_chat_once(model: str, prompt: str, max_tokens: int,
 
 
 def _groq_chat(prompt: str, max_tokens: int = 4096,
-               json_mode: bool = True, temperature: float = 0.7) -> tuple:
+               json_mode: bool = True, temperature: float = 0.7,
+               use_cache: bool = True,
+               reasoning_effort: Optional[str] = None) -> tuple:
     """Groq chat call with automatic model-fallback.
 
     Tries GROQ_MODEL first; only if that exact model is unavailable
@@ -652,7 +697,10 @@ def _groq_chat(prompt: str, max_tokens: int = 4096,
     model_errors = []
     for model in models_to_try:
         try:
-            content, finish_reason = _groq_chat_once(model, prompt, max_tokens, json_mode, temperature)
+            content, finish_reason = _groq_chat_once(
+                model, prompt, max_tokens, json_mode, temperature,
+                use_cache=use_cache, reasoning_effort=reasoning_effort,
+            )
             if model != GROQ_MODEL:
                 print(f"[WARN] Fell back to Groq model '{model}' — set a working GROQ_MODEL in backend/.env")
             return content, finish_reason
@@ -1445,124 +1493,1230 @@ async def analyze_resume(file: UploadFile = File(...), target_role: str = Form("
 
 
 # ============================================================
-#  APTITUDE TEST ENDPOINT
+#  APTITUDE ASSESSMENT ENGINE — 60-Question Validated Test
 # ============================================================
 
-@app.post("/aptitude/generate")
-async def generate_aptitude_test(count: int = 20):
-    """
-    Generate MCQ aptitude questions for campus placements.
-    Returns 20 multiple-choice questions with 4 options each.
-    """
+_APTITUDE_SECTIONS = ("Numerical Ability", "Logical Reasoning", "Verbal Ability")
+_APTITUDE_SECTION_COUNT = 20
+_APTITUDE_TOTAL_QUESTIONS = 60
+_APTITUDE_DIFFICULTY_ORDER = ("Easy", "Medium", "Hard")
+_APTITUDE_DIFFICULTY_TARGET = {"Easy": 6, "Medium": 10, "Hard": 4}
+_APTITUDE_TOTAL_DIFFICULTY_TARGET = {
+    diff: count * len(_APTITUDE_SECTIONS)
+    for diff, count in _APTITUDE_DIFFICULTY_TARGET.items()
+}
+_APTITUDE_VALID_OPTIONS = ("A", "B", "C", "D")
+_APTITUDE_DURATION_SECONDS = 60 * 60
+_APTITUDE_SUBMIT_GRACE_SECONDS = 15
+_APTITUDE_PROGRESS_GRACE_SECONDS = 2
+_APTITUDE_ATTEMPTS_DIR = os.path.join(os.path.dirname(__file__), "data", "aptitude_attempts")
+os.makedirs(_APTITUDE_ATTEMPTS_DIR, exist_ok=True)
+_APTITUDE_MAX_RUNNING_JOBS = 2
+_APTITUDE_MAX_QUEUED_JOBS = 2
+_APTITUDE_MAX_ACTIVE_JOBS = _APTITUDE_MAX_RUNNING_JOBS + _APTITUDE_MAX_QUEUED_JOBS
+_APTITUDE_RESTART_ERROR_MESSAGE = (
+    "Assessment generation was interrupted because the server restarted. Please start a new attempt."
+)
+_APTITUDE_ORPHAN_ERROR_MESSAGE = (
+    "Assessment generation stopped unexpectedly (no active background job). Please start a new attempt."
+)
+_aptitude_storage_lock = threading.RLock()
+_aptitude_gen_executor = ThreadPoolExecutor(
+    max_workers=_APTITUDE_MAX_RUNNING_JOBS, thread_name_prefix="aptitude-gen"
+)
+_aptitude_gen_futures: dict[str, Any] = {}
+_aptitude_session_active: dict[str, str] = {}
+_aptitude_idempotency_keys: dict[str, tuple[float, str]] = {}
 
-    prompt = f"""You are an expert test creator for campus placement aptitude tests modeled after TCS NQT (National Qualifier Test) Foundation Section.
+_APTITUDE_SECTION_ALIASES = {
+    "numerical ability": "Numerical Ability",
+    "numerical": "Numerical Ability",
+    "quant": "Numerical Ability",
+    "quantitative": "Numerical Ability",
+    "quantitative aptitude": "Numerical Ability",
+    "logical reasoning": "Logical Reasoning",
+    "reasoning ability": "Logical Reasoning",
+    "reasoning": "Logical Reasoning",
+    "logical": "Logical Reasoning",
+    "verbal ability": "Verbal Ability",
+    "verbal": "Verbal Ability",
+    "english": "Verbal Ability",
+}
 
-Generate exactly {count} multiple-choice questions (MCQs) for a BTech fresher preparing for campus placements.
+_APTITUDE_SECTION_BATCH_FOCUSES = {
+    "Numerical Ability": (
+        "Number Systems, HCF & LCM, Percentages, Profit & Loss",
+        "Simple & Compound Interest, Time & Work, Pipes & Cisterns",
+        "Speed/Time/Distance, Ratios, Averages, Mixtures & Data Interpretation",
+    ),
+    "Logical Reasoning": (
+        "Number/Letter Series, Coding-Decoding, Blood Relations",
+        "Direction Sense, Syllogisms, Analogies, Odd One Out",
+        "Order & Ranking, Linear Seating (4-5 people), Statement & Conclusion",
+    ),
+    "Verbal Ability": (
+        "Sentence Correction, Error Spotting, Subject-Verb Agreement",
+        "Fill in the Blanks (vocabulary/prepositions), Synonyms & Antonyms",
+        "Short Reading Comprehension (2-3 line passage + question), Para-jumbles, Idioms & Phrases",
+    ),
+}
 
-SECTION DISTRIBUTION (follow TCS NQT pattern):
 
-SECTION 1: NUMERICAL ABILITY (7 questions)
-Topics to cover:
-- Number Systems, HCF & LCM
-- Percentages, Profit & Loss
-- Simple & Compound Interest
-- Time and Work, Pipes & Cisterns
-- Speed, Time & Distance
-- Ratio & Proportion, Averages
-- Data Interpretation (tables, bar graphs)
-- Mixtures & Allegations
+def _aptitude_file_path(attempt_id: str, attempts_dir: Optional[str] = None) -> str:
+    safe_id = stdlib_re.sub(r"[^a-zA-Z0-9_\-]", "", str(attempt_id or ""))
+    if not safe_id:
+        raise HTTPException(status_code=400, detail="Invalid assessment attempt ID.")
+    target_dir = attempts_dir or _APTITUDE_ATTEMPTS_DIR
+    return os.path.join(target_dir, f"{safe_id}.json")
 
-SECTION 2: VERBAL ABILITY (7 questions)
-Topics to cover:
-- Reading Comprehension (give a short 3-4 line passage + question)
-- Sentence Correction / Error Spotting
-- Fill in the Blanks (vocabulary-based)
-- Synonyms & Antonyms
-- Para-jumbles (sentence rearrangement)
-- Idioms & Phrases
 
-SECTION 3: REASONING ABILITY (6 questions)
-Topics to cover:
-- Coding-Decoding
-- Number Series / Letter Series
-- Blood Relations
-- Seating Arrangement (linear/circular)
-- Syllogisms
-- Direction Sense
-- Statement & Conclusion
+def _load_aptitude_attempt(attempt_id: str, attempts_dir: Optional[str] = None) -> dict:
+    filepath = _aptitude_file_path(attempt_id, attempts_dir=attempts_dir)
+    with _aptitude_storage_lock:
+        if not os.path.exists(filepath):
+            raise HTTPException(status_code=404, detail="Aptitude assessment attempt not found.")
+        with open(filepath, "r", encoding="utf-8") as handle:
+            return json.load(handle)
 
-RULES:
-- Each question must have exactly 4 options: A, B, C, D
-- Exactly ONE correct answer per question
-- Difficulty: Mix of Easy (40%), Medium (40%), Hard (20%)
-- Questions should match the standard of TCS NQT, Infosys, Wipro, Cognizant placement tests
-- Quantitative questions should involve actual calculations, not just definitions
-- Verbal questions should test real English comprehension skills
-- Reasoning questions should require logical thinking
 
-Return ONLY this JSON array:
-[
-  {{
-    "id": 1,
-    "question": "Question text here?",
-    "options": {{
-      "A": "Option A text",
-      "B": "Option B text",
-      "C": "Option C text",
-      "D": "Option D text"
-    }},
-    "correct": "B",
-    "topic": "Numerical Ability",
-    "difficulty": "Easy"
-  }},
-  ... (total {count} questions)
-]
+def _save_aptitude_attempt(attempt: dict, attempts_dir: Optional[str] = None) -> None:
+    target_dir = attempts_dir or _APTITUDE_ATTEMPTS_DIR
+    filepath = _aptitude_file_path(attempt.get("attempt_id", ""), attempts_dir=target_dir)
+    os.makedirs(target_dir, exist_ok=True)
+    with _aptitude_storage_lock:
+        fd, tmp_path = tempfile.mkstemp(
+            prefix="aptitude-", suffix=".tmp", dir=target_dir
+        )
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                json.dump(attempt, handle, indent=2, ensure_ascii=False)
+            os.replace(tmp_path, filepath)
+        finally:
+            if os.path.exists(tmp_path):
+                try:
+                    os.remove(tmp_path)
+                except OSError:
+                    pass
 
-IMPORTANT: topic must be exactly one of: "Numerical Ability", "Verbal Ability", "Reasoning Ability"
-Return ONLY the JSON array. No markdown, no explanation."""
+
+def _normalise_aptitude_section(raw_value: Any, expected_section: Optional[str] = None) -> Optional[str]:
+    text = stdlib_re.sub(r"\s+", " ", str(raw_value or "")).strip().lower()
+    if not text:
+        return expected_section if expected_section in _APTITUDE_SECTIONS else None
+    resolved = _APTITUDE_SECTION_ALIASES.get(text)
+    if not resolved:
+        for alias, canonical in _APTITUDE_SECTION_ALIASES.items():
+            if alias in text:
+                resolved = canonical
+                break
+    if not resolved:
+        return None
+    if expected_section and resolved != expected_section:
+        return None
+    return resolved
+
+
+def _normalise_aptitude_difficulty(raw_value: Any) -> Optional[str]:
+    text = str(raw_value or "").strip().lower()
+    mapping = {"easy": "Easy", "medium": "Medium", "hard": "Hard"}
+    return mapping.get(text)
+
+
+def _normalise_aptitude_options(raw_options: Any) -> Optional[dict[str, str]]:
+    if not isinstance(raw_options, dict):
+        return None
+    normalized: dict[str, str] = {}
+    for raw_key, raw_val in raw_options.items():
+        key = str(raw_key or "").strip().upper()
+        if key not in _APTITUDE_VALID_OPTIONS:
+            continue
+        if not isinstance(raw_val, (str, int, float)) or isinstance(raw_val, bool):
+            continue
+        val = stdlib_re.sub(r"\s+", " ", str(raw_val)).strip()
+        if not val:
+            return None
+        normalized[key] = val
+    if set(normalized.keys()) != set(_APTITUDE_VALID_OPTIONS):
+        return None
+    distinct_values = {val.lower() for val in normalized.values()}
+    if len(distinct_values) != 4:
+        return None
+    return {opt: normalized[opt] for opt in _APTITUDE_VALID_OPTIONS}
+
+
+def _normalise_aptitude_correct(raw_correct: Any, options: dict[str, str]) -> Optional[str]:
+    text = stdlib_re.sub(r"^(?:option|ans|answer)\s*[:\-]?\s*", "", str(raw_correct or "").strip(), flags=stdlib_re.IGNORECASE)
+    text = text.strip().rstrip(").:").upper()
+    if text in _APTITUDE_VALID_OPTIONS and text in options:
+        return text
+    return None
+
+
+def _question_fingerprint(text: str) -> tuple[str, set[str]]:
+    clean = stdlib_re.sub(r"[^a-z0-9\s]", " ", str(text or "").lower())
+    clean = stdlib_re.sub(r"\s+", " ", clean).strip()
+    tokens = {tok for tok in clean.split() if len(tok) > 1 or tok.isdigit()}
+    return clean, tokens
+
+
+def _is_near_duplicate_aptitude_question(
+    question_text: str,
+    seen_fingerprints: list[tuple[str, set[str]]],
+) -> bool:
+    clean, tokens = _question_fingerprint(question_text)
+    if not clean:
+        return True
+    prefix = clean[:90]
+    for prev_clean, prev_tokens in seen_fingerprints:
+        if clean == prev_clean:
+            return True
+        if len(prefix) >= 60 and prev_clean.startswith(prefix):
+            return True
+        if len(tokens) >= 5 and len(prev_tokens) >= 5:
+            union_size = len(tokens | prev_tokens)
+            if union_size and (len(tokens & prev_tokens) / union_size) >= 0.85:
+                return True
+    return False
+
+
+def _validate_and_clean_aptitude_item(
+    raw_item: Any,
+    expected_section: Optional[str],
+    seen_fingerprints: list[tuple[str, set[str]]],
+) -> Optional[dict]:
+    if not isinstance(raw_item, dict):
+        return None
+    question_text = stdlib_re.sub(r"\s+", " ", str(raw_item.get("question", ""))).strip()
+    if len(question_text) < 10:
+        return None
+    if _is_near_duplicate_aptitude_question(question_text, seen_fingerprints):
+        return None
+    section = _normalise_aptitude_section(
+        raw_item.get("section") or raw_item.get("topic"),
+        expected_section=expected_section,
+    )
+    if not section:
+        return None
+    difficulty = _normalise_aptitude_difficulty(raw_item.get("difficulty"))
+    if not difficulty:
+        return None
+    options = _normalise_aptitude_options(raw_item.get("options"))
+    if not options:
+        return None
+    correct = _normalise_aptitude_correct(raw_item.get("correct"), options)
+    if not correct:
+        return None
+    explanation = stdlib_re.sub(r"\s+", " ", str(raw_item.get("explanation", ""))).strip()
+    if len(explanation) < 8:
+        return None
+
+    return {
+        "question": question_text,
+        "options": options,
+        "correct": correct,
+        "section": section,
+        "topic": section,
+        "difficulty": difficulty,
+        "explanation": explanation,
+    }
+
+
+def _build_aptitude_batch_prompt(
+    section: str,
+    difficulty_counts: dict[str, int],
+    seed: str,
+    batch_focus: str,
+    avoid_stems: list[str],
+) -> str:
+    total = sum(difficulty_counts.values())
+    ordered_diffs = ("Hard", "Medium", "Easy")
+    active_diffs = [diff for diff in ordered_diffs if difficulty_counts.get(diff, 0) > 0]
+    diff_parts = ", ".join(
+        f"{difficulty_counts[diff]} {diff}" for diff in active_diffs
+    )
+    if len(active_diffs) == 1:
+        diff_rule = f'"difficulty" MUST be "{active_diffs[0]}"'
+    else:
+        diff_choices = "|".join(f'"{d}"' for d in active_diffs)
+        diff_rule = f'"difficulty" ({diff_choices})'
+    avoid_block = ""
+    if avoid_stems:
+        trimmed = [stdlib_re.sub(r"\s+", " ", s).strip()[:48] for s in avoid_stems[-10:]]
+        avoid_block = "\nAvoid repeating/paraphrasing these stems: " + " | ".join(trimmed)
+    return (
+        f'Generate exactly {total} fresh campus-placement MCQs (TCS NQT level) for section "{section}".\n'
+        f"Exact difficulty order and count: {diff_parts}.\n"
+        f"Focus topics: {batch_focus}.\n"
+        f"Variation seed: {seed}.{avoid_block}\n"
+        'Rules: Keep questions, options, and 1-sentence explanations concise. Each item must be standalone and distinct (never share passages), '
+        'with "question", "options" (exact keys A,B,C,D with 4 distinct non-empty choices), '
+        '"correct" (single letter A/B/C/D), "section" ("' + section + '"), '
+        f'{diff_rule}, and "explanation".\n'
+        'Output ONLY compact minified single-line JSON (no indentation, no markdown): {"questions":[...]}'
+    )
+
+
+def _recover_partial_aptitude_items(text: str) -> list[dict]:
+    """Salvage complete question dicts from a truncated JSON array/object response."""
+    raw = str(text or "")
+    array_start = raw.find("[")
+    if array_start == -1:
+        return []
+    items: list[dict] = []
+    in_string = False
+    escape = False
+    depth = 0
+    obj_start = -1
+    for idx in range(array_start + 1, len(raw)):
+        ch = raw[idx]
+        if escape:
+            escape = False
+            continue
+        if in_string:
+            if ch == "\\":
+                escape = True
+            elif ch == '"':
+                in_string = False
+            continue
+        if ch == '"':
+            in_string = True
+        elif ch == "{":
+            if depth == 0:
+                obj_start = idx
+            depth += 1
+        elif ch == "}":
+            if depth > 0:
+                depth -= 1
+                if depth == 0 and obj_start != -1:
+                    candidate = raw[obj_start:idx + 1]
+                    obj_start = -1
+                    try:
+                        parsed_obj = json.loads(candidate)
+                        if isinstance(parsed_obj, dict):
+                            items.append(parsed_obj)
+                    except json.JSONDecodeError:
+                        continue
+        elif ch == "]" and depth == 0:
+            break
+    return items
+
+
+def _request_aptitude_batch(
+    section: str,
+    difficulty_counts: dict[str, int],
+    seed: str,
+    batch_focus: str,
+    avoid_stems: list[str],
+) -> list[dict]:
+    total = sum(difficulty_counts.values())
+    prompt = _build_aptitude_batch_prompt(section, difficulty_counts, seed, batch_focus, avoid_stems)
+    # With reasoning_effort="low" on gpt-oss models, 7/7/6 batches fit comfortably
+    # within <=1,660 output tokens (keeping total request <=~1,980 tokens so 3 batches
+    # fit in one 6,000 TPM rolling window instead of 2).
+    max_tokens = min(1660, max(1100, total * 240))
+    content, finish_reason = _groq_chat(
+        prompt,
+        max_tokens=max_tokens,
+        json_mode=False,
+        temperature=0.75,
+        use_cache=False,
+        reasoning_effort="low",
+    )
+    if not content:
+        return []
+    try:
+        parsed = clean_json_response(content)
+    except (json.JSONDecodeError, ValueError) as exc:
+        salvaged = _recover_partial_aptitude_items(content)
+        print(
+            f"[WARN] Aptitude batch JSON parse failed (finish_reason={finish_reason}); "
+            f"salvaged {len(salvaged)} complete items ({exc})"
+        )
+        return salvaged
+    if isinstance(parsed, dict):
+        items = parsed.get("questions")
+        if not isinstance(items, list):
+            items = next((v for v in parsed.values() if isinstance(v, list)), [])
+    elif isinstance(parsed, list):
+        items = parsed
+    else:
+        return []
+    return items if isinstance(items, list) else []
+
+
+def _generate_section_questions(
+    section: str,
+    attempt_seed: str,
+    seen_fingerprints: list[tuple[str, set[str]]],
+    progress_callback: Optional[Any] = None,
+) -> list[dict]:
+    buckets: dict[str, list[dict]] = {diff: [] for diff in _APTITUDE_DIFFICULTY_ORDER}
+    section_stems: list[str] = []
+
+    def _emit(message: str) -> None:
+        if progress_callback:
+            progress_callback(section, buckets, message)
+
+    def _consume(raw_items: list[dict], label: str) -> None:
+        accepted = 0
+        rejected_invalid = 0
+        rejected_full = 0
+        for raw in raw_items:
+            cleaned = _validate_and_clean_aptitude_item(raw, section, seen_fingerprints)
+            if not cleaned:
+                rejected_invalid += 1
+                continue
+            diff = cleaned["difficulty"]
+            if len(buckets[diff]) >= _APTITUDE_DIFFICULTY_TARGET[diff]:
+                rejected_full += 1
+                continue
+            seen_fingerprints.append(_question_fingerprint(cleaned["question"]))
+            section_stems.append(cleaned["question"])
+            buckets[diff].append(cleaned)
+            accepted += 1
+        counts_summary = {d: len(buckets[d]) for d in _APTITUDE_DIFFICULTY_ORDER}
+        print(
+            f"[Aptitude] {section} ({label}): raw={len(raw_items)}, accepted={accepted}, "
+            f"invalid_or_dup={rejected_invalid}, bucket_full={rejected_full}, buckets={counts_summary}"
+        )
+        sec_done = sum(len(buckets[d]) for d in _APTITUDE_DIFFICULTY_ORDER)
+        _emit(
+            f"Validated {sec_done}/{_APTITUDE_SECTION_COUNT} {section} questions"
+            if sec_done < _APTITUDE_SECTION_COUNT
+            else f"Completed {section} ({_APTITUDE_SECTION_COUNT}/{_APTITUDE_SECTION_COUNT})"
+        )
+
+    focus_list = _APTITUDE_SECTION_BATCH_FOCUSES[section]
+    initial_batches = (
+        ({"Hard": 2, "Medium": 3, "Easy": 2}, focus_list[0]),
+        ({"Hard": 2, "Medium": 3, "Easy": 2}, focus_list[1]),
+        ({"Medium": 4, "Easy": 2}, focus_list[2]),
+    )
+    for idx, (diff_plan, focus) in enumerate(initial_batches, start=1):
+        pacing_note = " (pacing within AI rate limit)" if groq_token_budget.used() > 4000 else ""
+        _emit(f"Generating {section} (batch {idx}/3){pacing_note}...")
+        batch_seed = f"{attempt_seed}-{section[:3].lower()}-b{idx}-{uuid.uuid4().hex[:6]}"
+        _consume(_request_aptitude_batch(section, diff_plan, batch_seed, focus, section_stems), f"b{idx}")
+
+    max_repairs = 6
+    repair_num = 0
+    while repair_num < max_repairs:
+        deficit = {
+            diff: _APTITUDE_DIFFICULTY_TARGET[diff] - len(buckets[diff])
+            for diff in _APTITUDE_DIFFICULTY_ORDER
+            if len(buckets[diff]) < _APTITUDE_DIFFICULTY_TARGET[diff]
+        }
+        if not deficit:
+            break
+        repair_num += 1
+        capped_deficit: dict[str, int] = {}
+        budget_left = 7
+        for diff, count in deficit.items():
+            if budget_left <= 0:
+                break
+            take = min(count, budget_left)
+            if take > 0:
+                capped_deficit[diff] = take
+                budget_left -= take
+        missing_total = sum(deficit.values())
+        pacing_note = " (pacing within AI rate limit)" if groq_token_budget.used() > 4000 else ""
+        _emit(f"Generating remaining {missing_total} {section} question(s){pacing_note}...")
+        focus = focus_list[(repair_num - 1) % len(focus_list)]
+        batch_seed = f"{attempt_seed}-{section[:3].lower()}-r{repair_num}-{uuid.uuid4().hex[:6]}"
+        _consume(
+            _request_aptitude_batch(section, capped_deficit, batch_seed, focus, section_stems),
+            f"r{repair_num}",
+        )
+
+    for diff in _APTITUDE_DIFFICULTY_ORDER:
+        if len(buckets[diff]) != _APTITUDE_DIFFICULTY_TARGET[diff]:
+            raise HTTPException(
+                status_code=502,
+                detail=(
+                    f"AI could not generate the required {section} difficulty distribution "
+                    f"({diff}: got {len(buckets[diff])}, expected {_APTITUDE_DIFFICULTY_TARGET[diff]}). "
+                    "Please try starting the assessment again."
+                ),
+            )
+
+    section_questions = buckets["Easy"] + buckets["Medium"] + buckets["Hard"]
+    random.shuffle(section_questions)
+    return section_questions
+
+
+def _validate_aptitude_assessment(questions: list[dict]) -> None:
+    if len(questions) != _APTITUDE_TOTAL_QUESTIONS:
+        raise ValueError(f"Expected {_APTITUDE_TOTAL_QUESTIONS} questions, got {len(questions)}.")
+
+    ids = [q.get("id") for q in questions]
+    if len(set(ids)) != _APTITUDE_TOTAL_QUESTIONS:
+        raise ValueError("Duplicate question IDs detected in generated assessment.")
+
+    section_counts = {sec: 0 for sec in _APTITUDE_SECTIONS}
+    section_diff_counts = {
+        sec: {diff: 0 for diff in _APTITUDE_DIFFICULTY_ORDER}
+        for sec in _APTITUDE_SECTIONS
+    }
+    seen: list[tuple[str, set[str]]] = []
+
+    for q in questions:
+        sec = q.get("section")
+        diff = q.get("difficulty")
+        if sec not in section_counts:
+            raise ValueError(f"Invalid question section: {sec!r}")
+        if diff not in _APTITUDE_DIFFICULTY_ORDER:
+            raise ValueError(f"Invalid question difficulty: {diff!r}")
+        options = q.get("options")
+        if not isinstance(options, dict) or set(options.keys()) != set(_APTITUDE_VALID_OPTIONS):
+            raise ValueError(f"Question {q.get('id')} does not have exact options A, B, C, D.")
+        if any(not str(options[k]).strip() for k in _APTITUDE_VALID_OPTIONS):
+            raise ValueError(f"Question {q.get('id')} has an empty option.")
+        if q.get("correct") not in _APTITUDE_VALID_OPTIONS:
+            raise ValueError(f"Question {q.get('id')} has invalid correct answer: {q.get('correct')!r}")
+        if not str(q.get("explanation", "")).strip():
+            raise ValueError(f"Question {q.get('id')} is missing an explanation.")
+        if _is_near_duplicate_aptitude_question(q.get("question", ""), seen):
+            raise ValueError(f"Duplicate or near-duplicate question detected at ID {q.get('id')}.")
+        seen.append(_question_fingerprint(q["question"]))
+        section_counts[sec] += 1
+        section_diff_counts[sec][diff] += 1
+
+    for sec in _APTITUDE_SECTIONS:
+        if section_counts[sec] != _APTITUDE_SECTION_COUNT:
+            raise ValueError(f"Section {sec} has {section_counts[sec]} questions, expected {_APTITUDE_SECTION_COUNT}.")
+        for diff, expected in _APTITUDE_DIFFICULTY_TARGET.items():
+            if section_diff_counts[sec][diff] != expected:
+                raise ValueError(
+                    f"Section {sec} difficulty {diff} has {section_diff_counts[sec][diff]} questions, expected {expected}."
+                )
+
+
+def _generate_full_aptitude_assessment(progress_callback: Optional[Any] = None) -> list[dict]:
+    attempt_seed = uuid.uuid4().hex[:10]
+    seen_fingerprints: list[tuple[str, set[str]]] = []
+    all_questions: list[dict] = []
+    for section in _APTITUDE_SECTIONS:
+        all_questions.extend(
+            _generate_section_questions(
+                section,
+                attempt_seed,
+                seen_fingerprints,
+                progress_callback=progress_callback,
+            )
+        )
+
+    numbered: list[dict] = []
+    for idx, question in enumerate(all_questions, start=1):
+        item = dict(question)
+        item["id"] = idx
+        numbered.append(item)
+
+    _validate_aptitude_assessment(numbered)
+    return numbered
+
+
+def _public_aptitude_question(q: dict) -> dict:
+    return {
+        "id": q["id"],
+        "question": q["question"],
+        "options": q["options"],
+        "section": q["section"],
+        "topic": q["section"],
+        "difficulty": q["difficulty"],
+    }
+
+
+def _validate_submitted_answers(raw_answers: Any, valid_ids: set[int]) -> dict[str, Optional[str]]:
+    if not isinstance(raw_answers, dict):
+        raise HTTPException(status_code=400, detail="'answers' must be a JSON object mapping question IDs to options.")
+    cleaned: dict[str, Optional[str]] = {}
+    for raw_qid, raw_opt in raw_answers.items():
+        try:
+            qid = int(str(raw_qid).strip())
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail=f"Invalid question ID in answers: {raw_qid!r}")
+        if qid not in valid_ids:
+            raise HTTPException(status_code=400, detail=f"Submitted answer references unknown question ID: {qid}")
+        if raw_opt is None or (isinstance(raw_opt, str) and not raw_opt.strip()):
+            continue
+        opt = str(raw_opt).strip().upper()
+        if opt not in _APTITUDE_VALID_OPTIONS:
+            raise HTTPException(status_code=400, detail=f"Invalid option {raw_opt!r} for question {qid}. Must be A, B, C, or D.")
+        cleaned[str(qid)] = opt
+    return cleaned
+
+
+def _validate_marked_ids(raw_marked: Any, valid_ids: set[int]) -> list[int]:
+    if raw_marked is None:
+        return []
+    if not isinstance(raw_marked, list):
+        raise HTTPException(status_code=400, detail="'marked_for_review' must be an array of question IDs.")
+    seen: list[int] = []
+    for item in raw_marked:
+        try:
+            qid = int(item)
+        except (TypeError, ValueError):
+            raise HTTPException(status_code=400, detail=f"Invalid marked_for_review question ID: {item!r}")
+        if qid not in valid_ids:
+            raise HTTPException(status_code=400, detail=f"marked_for_review contains unknown question ID: {qid}")
+        if qid not in seen:
+            seen.append(qid)
+    return seen
+
+
+def _grade_aptitude_attempt(
+    attempt: dict,
+    answers_map: dict[str, Optional[str]],
+    auto_submitted: bool,
+    timed_out: bool,
+    now: float,
+) -> dict:
+    questions = attempt["questions"]
+    total_questions = len(questions)
+    correct_count = 0
+    incorrect_count = 0
+    unanswered_count = 0
+
+    section_stats = {
+        sec: {"correct": 0, "incorrect": 0, "unanswered": 0, "total": 0}
+        for sec in _APTITUDE_SECTIONS
+    }
+    difficulty_stats = {
+        diff: {"correct": 0, "incorrect": 0, "unanswered": 0, "total": 0}
+        for diff in _APTITUDE_DIFFICULTY_ORDER
+    }
+    review: list[dict] = []
+
+    for q in questions:
+        qid = q["id"]
+        sec = q["section"]
+        diff = q["difficulty"]
+        selected = answers_map.get(str(qid))
+        correct_ans = q["correct"]
+
+        section_stats[sec]["total"] += 1
+        difficulty_stats[diff]["total"] += 1
+
+        if selected is None:
+            status = "unanswered"
+            is_correct = False
+            unanswered_count += 1
+            section_stats[sec]["unanswered"] += 1
+            difficulty_stats[diff]["unanswered"] += 1
+        elif selected == correct_ans:
+            status = "correct"
+            is_correct = True
+            correct_count += 1
+            section_stats[sec]["correct"] += 1
+            difficulty_stats[diff]["correct"] += 1
+        else:
+            status = "incorrect"
+            is_correct = False
+            incorrect_count += 1
+            section_stats[sec]["incorrect"] += 1
+            difficulty_stats[diff]["incorrect"] += 1
+
+        review.append({
+            "id": qid,
+            "question": q["question"],
+            "options": q["options"],
+            "section": sec,
+            "topic": sec,
+            "difficulty": diff,
+            "selected_answer": selected,
+            "correct_answer": correct_ans,
+            "is_correct": is_correct,
+            "status": status,
+            "explanation": q["explanation"],
+        })
+
+    for bucket in list(section_stats.values()) + list(difficulty_stats.values()):
+        bucket["percentage"] = round((bucket["correct"] / bucket["total"]) * 100, 1) if bucket["total"] else 0.0
+
+    started_at = float(attempt["started_at"])
+    duration = int(attempt.get("duration_seconds", _APTITUDE_DURATION_SECONDS))
+    time_taken_seconds = duration if timed_out else min(duration, max(0, int(round(now - started_at))))
+    accuracy_percentage = round((correct_count / total_questions) * 100, 1) if total_questions else 0.0
+
+    return {
+        "attempt_id": attempt["attempt_id"],
+        "status": "auto_submitted" if auto_submitted else "submitted",
+        "auto_submitted": auto_submitted,
+        "timed_out": timed_out,
+        "total_questions": total_questions,
+        "score": correct_count,
+        "correct_count": correct_count,
+        "incorrect_count": incorrect_count,
+        "unanswered_count": unanswered_count,
+        "accuracy_percentage": accuracy_percentage,
+        "duration_seconds": duration,
+        "time_taken_seconds": time_taken_seconds,
+        "started_at": attempt["started_at_iso"],
+        "expires_at": attempt["expires_at_iso"],
+        "submitted_at": datetime.datetime.fromtimestamp(now, tz=datetime.timezone.utc).isoformat(),
+        "section_scores": section_stats,
+        "difficulty_scores": difficulty_stats,
+        "review": review,
+    }
+
+
+def _finalize_aptitude_attempt(
+    attempt: dict,
+    answers_map: dict[str, Optional[str]],
+    auto_submitted: bool,
+    timed_out: bool,
+    now: float,
+) -> dict:
+    result = _grade_aptitude_attempt(attempt, answers_map, auto_submitted, timed_out, now)
+    attempt["status"] = result["status"]
+    attempt["submitted_at"] = now
+    attempt["submitted_at_iso"] = result["submitted_at"]
+    attempt["submitted_answers"] = answers_map
+    attempt["result"] = result
+    _save_aptitude_attempt(attempt)
+    return result
+
+
+def _initial_aptitude_progress() -> dict:
+    return {
+        "current_section": _APTITUDE_SECTIONS[0],
+        "questions_generated": 0,
+        "total_questions": _APTITUDE_TOTAL_QUESTIONS,
+        "percentage": 0,
+        "status_message": "Starting assessment generation...",
+        "sections": {
+            sec: {
+                "generated": 0,
+                "target": _APTITUDE_SECTION_COUNT,
+                "status": "generating" if idx == 0 else "pending",
+                "difficulty": {diff: 0 for diff in _APTITUDE_DIFFICULTY_ORDER},
+            }
+            for idx, sec in enumerate(_APTITUDE_SECTIONS)
+        },
+    }
+
+
+def _public_aptitude_payload(attempt: dict, now: Optional[float] = None) -> dict:
+    status = attempt.get("status")
+    if status in ("submitted", "auto_submitted") and attempt.get("result"):
+        return attempt["result"]
+    duration = int(attempt.get("duration_seconds", _APTITUDE_DURATION_SECONDS))
+    if status == "generating":
+        return {
+            "attempt_id": attempt["attempt_id"],
+            "status": "generating",
+            "total_questions": _APTITUDE_TOTAL_QUESTIONS,
+            "total": _APTITUDE_TOTAL_QUESTIONS,
+            "duration_seconds": duration,
+            "started_at": None,
+            "expires_at": None,
+            "remaining_seconds": duration,
+            "progress": attempt.get("progress") or _initial_aptitude_progress(),
+            "error": None,
+            "questions": [],
+        }
+    if status == "failed":
+        return {
+            "attempt_id": attempt["attempt_id"],
+            "status": "failed",
+            "total_questions": _APTITUDE_TOTAL_QUESTIONS,
+            "total": _APTITUDE_TOTAL_QUESTIONS,
+            "duration_seconds": duration,
+            "started_at": None,
+            "expires_at": None,
+            "remaining_seconds": duration,
+            "progress": attempt.get("progress") or _initial_aptitude_progress(),
+            "error": attempt.get("error") or "Failed to generate aptitude assessment.",
+            "error_status": int(attempt.get("error_status") or 502),
+            "questions": [],
+        }
+    now_ts = time.time() if now is None else now
+    expires_at = float(attempt["expires_at"])
+    remaining = max(0, int(math.ceil(expires_at - now_ts)))
+    return {
+        "attempt_id": attempt["attempt_id"],
+        "status": status,
+        "total_questions": len(attempt["questions"]),
+        "total": len(attempt["questions"]),
+        "duration_seconds": duration,
+        "started_at": attempt["started_at_iso"],
+        "expires_at": attempt["expires_at_iso"],
+        "remaining_seconds": remaining,
+        "progress": attempt.get("progress"),
+        "sections": [
+            {
+                "name": sec,
+                "count": _APTITUDE_SECTION_COUNT,
+                "difficulty_distribution": dict(_APTITUDE_DIFFICULTY_TARGET),
+            }
+            for sec in _APTITUDE_SECTIONS
+        ],
+        "difficulty_distribution": dict(_APTITUDE_TOTAL_DIFFICULTY_TARGET),
+        "draft_answers": attempt.get("draft_answers", {}),
+        "marked_for_review": attempt.get("marked_for_review", []),
+        "current_index": int(attempt.get("current_index", 0)),
+        "questions": [_public_aptitude_question(q) for q in attempt["questions"]],
+    }
+
+
+def _update_aptitude_generation_progress(
+    attempt_id: str,
+    attempts_dir: str,
+    section: str,
+    buckets: dict[str, list[dict]],
+    status_message: str,
+) -> None:
+    with _aptitude_storage_lock:
+        attempt = _load_aptitude_attempt(attempt_id, attempts_dir=attempts_dir)
+        if attempt.get("status") != "generating":
+            return
+        progress = attempt.get("progress") or _initial_aptitude_progress()
+        diff_counts = {diff: len(buckets[diff]) for diff in _APTITUDE_DIFFICULTY_ORDER}
+        sec_total = sum(diff_counts.values())
+        sec_entry = progress["sections"].get(section, {})
+        sec_entry["generated"] = sec_total
+        sec_entry["target"] = _APTITUDE_SECTION_COUNT
+        sec_entry["difficulty"] = diff_counts
+        sec_entry["status"] = "completed" if sec_total >= _APTITUDE_SECTION_COUNT else "generating"
+        progress["sections"][section] = sec_entry
+        progress["current_section"] = section
+        progress["status_message"] = status_message
+        total_gen = sum(item["generated"] for item in progress["sections"].values())
+        progress["questions_generated"] = total_gen
+        progress["percentage"] = round((total_gen / _APTITUDE_TOTAL_QUESTIONS) * 100)
+        attempt["progress"] = progress
+        _save_aptitude_attempt(attempt, attempts_dir=attempts_dir)
+
+
+def _mark_aptitude_attempt_failed(
+    attempt: dict,
+    message: str,
+    error_status: int = 502,
+    attempts_dir: Optional[str] = None,
+) -> dict:
+    with _aptitude_storage_lock:
+        progress = attempt.get("progress")
+        if not isinstance(progress, dict):
+            progress = _initial_aptitude_progress()
+        sections = progress.get("sections")
+        if isinstance(sections, dict):
+            for sec_entry in sections.values():
+                if isinstance(sec_entry, dict) and sec_entry.get("status") == "generating":
+                    sec_entry["status"] = "failed"
+        progress["status_message"] = message
+        attempt["status"] = "failed"
+        attempt["started_at"] = None
+        attempt["expires_at"] = None
+        attempt["started_at_iso"] = None
+        attempt["expires_at_iso"] = None
+        attempt["questions"] = []
+        attempt["error"] = message
+        attempt["error_status"] = int(error_status)
+        attempt["progress"] = progress
+        _save_aptitude_attempt(attempt, attempts_dir=attempts_dir)
+        return attempt
+
+
+def _cleanup_aptitude_future(attempt_id: str, _future: Optional[Any] = None) -> None:
+    with _aptitude_storage_lock:
+        _aptitude_gen_futures.pop(attempt_id, None)
+        for sid in [k for k, aid in _aptitude_session_active.items() if aid == attempt_id]:
+            _aptitude_session_active.pop(sid, None)
+
+
+def _prune_completed_aptitude_futures() -> None:
+    with _aptitude_storage_lock:
+        for aid in [k for k, fut in _aptitude_gen_futures.items() if fut.done()]:
+            _aptitude_gen_futures.pop(aid, None)
+        for sid in [k for k, aid in _aptitude_session_active.items() if aid not in _aptitude_gen_futures]:
+            _aptitude_session_active.pop(sid, None)
+        now_ts = time.monotonic()
+        for key in [
+            k
+            for k, (ts, aid) in _aptitude_idempotency_keys.items()
+            if (now_ts - ts) > 300.0 and aid not in _aptitude_gen_futures
+        ]:
+            _aptitude_idempotency_keys.pop(key, None)
+
+
+def _has_active_aptitude_job(attempt_id: str) -> bool:
+    with _aptitude_storage_lock:
+        future = _aptitude_gen_futures.get(attempt_id)
+        if future is None:
+            return False
+        if future.done():
+            _cleanup_aptitude_future(attempt_id, future)
+            return False
+        return True
+
+
+def _recover_interrupted_aptitude_attempts(attempts_dir: Optional[str] = None) -> int:
+    target_dir = attempts_dir or _APTITUDE_ATTEMPTS_DIR
+    if not os.path.isdir(target_dir):
+        return 0
+    recovered = 0
+    with _aptitude_storage_lock:
+        _prune_completed_aptitude_futures()
+        for name in os.listdir(target_dir):
+            if not name.endswith(".json"):
+                continue
+            attempt_id = name[:-5]
+            if _has_active_aptitude_job(attempt_id):
+                continue
+            filepath = os.path.join(target_dir, name)
+            try:
+                with open(filepath, "r", encoding="utf-8") as handle:
+                    attempt = json.load(handle)
+            except (OSError, json.JSONDecodeError, ValueError):
+                continue
+            if not isinstance(attempt, dict) or attempt.get("status") != "generating":
+                continue
+            _mark_aptitude_attempt_failed(
+                attempt,
+                _APTITUDE_RESTART_ERROR_MESSAGE,
+                error_status=503,
+                attempts_dir=target_dir,
+            )
+            recovered += 1
+    if recovered:
+        print(f"[Aptitude] Marked {recovered} interrupted generation attempt(s) as failed after startup.")
+    return recovered
+
+
+def _run_aptitude_generation_job(attempt_id: str, attempts_dir: str) -> None:
+    def _on_progress(section: str, buckets: dict[str, list[dict]], message: str) -> None:
+        _update_aptitude_generation_progress(attempt_id, attempts_dir, section, buckets, message)
 
     try:
-        ai_text = call_ai_raw(prompt, max_tokens=2800)
-        parsed = clean_json_response(ai_text)
+        questions = _generate_full_aptitude_assessment(progress_callback=_on_progress)
+        with _aptitude_storage_lock:
+            attempt = _load_aptitude_attempt(attempt_id, attempts_dir=attempts_dir)
+            now = time.time()
+            expires_at = now + _APTITUDE_DURATION_SECONDS
+            attempt["status"] = "in_progress"
+            attempt["started_at"] = now
+            attempt["expires_at"] = expires_at
+            attempt["started_at_iso"] = datetime.datetime.fromtimestamp(now, tz=datetime.timezone.utc).isoformat()
+            attempt["expires_at_iso"] = datetime.datetime.fromtimestamp(expires_at, tz=datetime.timezone.utc).isoformat()
+            attempt["questions"] = questions
+            attempt["error"] = None
+            attempt["error_status"] = None
+            progress = attempt.get("progress") or _initial_aptitude_progress()
+            for sec in _APTITUDE_SECTIONS:
+                progress["sections"][sec] = {
+                    "generated": _APTITUDE_SECTION_COUNT,
+                    "target": _APTITUDE_SECTION_COUNT,
+                    "status": "completed",
+                    "difficulty": dict(_APTITUDE_DIFFICULTY_TARGET),
+                }
+            progress["current_section"] = None
+            progress["questions_generated"] = _APTITUDE_TOTAL_QUESTIONS
+            progress["percentage"] = 100
+            progress["status_message"] = "All 60 questions validated and ready."
+            attempt["progress"] = progress
+            _save_aptitude_attempt(attempt, attempts_dir=attempts_dir)
+    except HTTPException as exc:
+        with _aptitude_storage_lock:
+            try:
+                attempt = _load_aptitude_attempt(attempt_id, attempts_dir=attempts_dir)
+            except HTTPException:
+                return
+            _mark_aptitude_attempt_failed(
+                attempt,
+                str(exc.detail),
+                error_status=exc.status_code,
+                attempts_dir=attempts_dir,
+            )
+    except Exception as exc:
+        traceback.print_exc()
+        error_msg = f"Failed to generate aptitude assessment: {type(exc).__name__}: {str(exc)[:200]}"
+        with _aptitude_storage_lock:
+            try:
+                attempt = _load_aptitude_attempt(attempt_id, attempts_dir=attempts_dir)
+            except HTTPException:
+                return
+            _mark_aptitude_attempt_failed(
+                attempt,
+                error_msg,
+                error_status=500,
+                attempts_dir=attempts_dir,
+            )
+    finally:
+        _cleanup_aptitude_future(attempt_id)
 
-        # Groq may wrap the array in an object like {"questions": [...]} — unwrap it
-        if isinstance(parsed, dict):
-            # Find the first list value inside the dict
-            questions = next((v for v in parsed.values() if isinstance(v, list)), None)
-            if questions is None:
-                raise ValueError("AI returned a dict but no list of questions found inside.")
-        elif isinstance(parsed, list):
-            questions = parsed
-        else:
-            raise ValueError("Unexpected AI response format.")
 
-        # Normalise each question so the frontend always gets a usable shape
-        clean_questions = []
-        for q in questions:
-            if not isinstance(q, dict):
-                continue
-            opts = q.get("options", {})
-            if not isinstance(opts, dict):
-                opts = {}
-            clean_questions.append({
-                "id": _safe_int(q.get("id"), len(clean_questions) + 1, lo=1),
-                "question": str(q.get("question", "")),
-                "options": {k: str(v) for k, v in opts.items() if isinstance(v, (str, int, float))},
-                "correct": str(q.get("correct", "A"))[:1].upper(),
-                "topic": str(q.get("topic", "General")),
-                "difficulty": str(q.get("difficulty", "Medium")),
-            })
-        questions = clean_questions
+def _wait_for_aptitude_generations(timeout: float = 15.0) -> None:
+    with _aptitude_storage_lock:
+        futures = list(_aptitude_gen_futures.values())
+    for future in futures:
+        future.result(timeout=timeout)
 
-        if not questions:
-            raise ValueError("AI returned no usable questions.")
 
-        return {"questions": questions, "total": len(questions)}
+def _create_aptitude_attempt_async(
+    client_session: Optional[str] = None,
+    idempotency_key: Optional[str] = None,
+    supersede_attempt_id: Optional[str] = None,
+) -> dict:
+    clean_session = (client_session or "").strip()[:128] or None
+    clean_idem = (idempotency_key or "").strip()[:128] or None
+    clean_supersede = (supersede_attempt_id or "").strip()[:128] or None
+
+    with _aptitude_storage_lock:
+        _prune_completed_aptitude_futures()
+
+        if clean_idem and clean_idem in _aptitude_idempotency_keys:
+            _ts, prev_id = _aptitude_idempotency_keys[clean_idem]
+            try:
+                existing = _load_aptitude_attempt(prev_id)
+                if existing.get("status") in ("generating", "in_progress"):
+                    return _public_aptitude_payload(existing)
+            except HTTPException:
+                _aptitude_idempotency_keys.pop(clean_idem, None)
+
+        if clean_session and clean_supersede:
+            if _aptitude_session_active.get(clean_session) == clean_supersede:
+                _aptitude_session_active.pop(clean_session, None)
+
+        if clean_session and clean_session in _aptitude_session_active:
+            active_id = _aptitude_session_active[clean_session]
+            if _has_active_aptitude_job(active_id):
+                raise HTTPException(
+                    status_code=429,
+                    detail="An assessment is already generating for your session. Please wait for it to complete or return to setup.",
+                )
+            _aptitude_session_active.pop(clean_session, None)
+
+        if len(_aptitude_gen_futures) >= _APTITUDE_MAX_ACTIVE_JOBS:
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "The assessment generator is currently busy "
+                    f"(maximum {_APTITUDE_MAX_RUNNING_JOBS} running and {_APTITUDE_MAX_QUEUED_JOBS} queued requests). "
+                    "Please wait a moment and try again."
+                ),
+            )
+
+        attempt_id = uuid.uuid4().hex
+        attempts_dir = _APTITUDE_ATTEMPTS_DIR
+        attempt = {
+            "attempt_id": attempt_id,
+            "status": "generating",
+            "duration_seconds": _APTITUDE_DURATION_SECONDS,
+            "created_at": time.time(),
+            "started_at": None,
+            "expires_at": None,
+            "started_at_iso": None,
+            "expires_at_iso": None,
+            "questions": [],
+            "progress": _initial_aptitude_progress(),
+            "error": None,
+            "error_status": None,
+            "draft_answers": {},
+            "marked_for_review": [],
+            "current_index": 0,
+            "submitted_at": None,
+            "submitted_at_iso": None,
+            "submitted_answers": None,
+            "result": None,
+        }
+        _save_aptitude_attempt(attempt, attempts_dir=attempts_dir)
+        try:
+            future = _aptitude_gen_executor.submit(_run_aptitude_generation_job, attempt_id, attempts_dir)
+        except Exception as exc:
+            filepath = _aptitude_file_path(attempt_id, attempts_dir=attempts_dir)
+            if os.path.exists(filepath):
+                try:
+                    os.remove(filepath)
+                except OSError:
+                    pass
+            raise HTTPException(
+                status_code=503,
+                detail="Assessment generator is temporarily unavailable. Please try again.",
+            ) from exc
+
+        _aptitude_gen_futures[attempt_id] = future
+        future.add_done_callback(lambda fut, aid=attempt_id: _cleanup_aptitude_future(aid, fut))
+        if clean_session:
+            _aptitude_session_active[clean_session] = attempt_id
+        if clean_idem:
+            _aptitude_idempotency_keys[clean_idem] = (time.monotonic(), attempt_id)
+        return _public_aptitude_payload(attempt)
+
+
+def _create_aptitude_attempt_sync() -> dict:
+    questions = _generate_full_aptitude_assessment()
+    now = time.time()
+    expires_at = now + _APTITUDE_DURATION_SECONDS
+    attempt_id = uuid.uuid4().hex
+    attempt = {
+        "attempt_id": attempt_id,
+        "status": "in_progress",
+        "duration_seconds": _APTITUDE_DURATION_SECONDS,
+        "started_at": now,
+        "expires_at": expires_at,
+        "started_at_iso": datetime.datetime.fromtimestamp(now, tz=datetime.timezone.utc).isoformat(),
+        "expires_at_iso": datetime.datetime.fromtimestamp(expires_at, tz=datetime.timezone.utc).isoformat(),
+        "questions": questions,
+        "draft_answers": {},
+        "marked_for_review": [],
+        "current_index": 0,
+        "submitted_at": None,
+        "submitted_at_iso": None,
+        "submitted_answers": None,
+        "result": None,
+    }
+    _save_aptitude_attempt(attempt)
+    return _public_aptitude_payload(attempt, now=now)
+
+
+class AptitudeProgressRequest(BaseModel):
+    answers: Optional[Dict[str, Optional[str]]] = None
+    marked_for_review: Optional[List[int]] = None
+    current_index: Optional[int] = None
+
+
+class AptitudeSubmitRequest(BaseModel):
+    answers: Dict[str, Optional[str]] = Field(default_factory=dict)
+    auto_submitted: bool = False
+
+
+@app.post("/aptitude/start")
+async def start_aptitude_test(
+    x_client_session: Optional[str] = Header(default=None),
+    x_idempotency_key: Optional[str] = Header(default=None),
+    x_supersede_attempt: Optional[str] = Header(default=None),
+):
+    """Create a 60-question aptitude attempt immediately and generate questions asynchronously."""
+    try:
+        return _create_aptitude_attempt_async(
+            client_session=x_client_session,
+            idempotency_key=x_idempotency_key,
+            supersede_attempt_id=x_supersede_attempt,
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Failed to start aptitude assessment: {type(e).__name__}: {str(e)[:200]}")
+
+
+@app.post("/aptitude/generate")
+async def generate_aptitude_test(count: int = _APTITUDE_TOTAL_QUESTIONS):
+    """Compatibility route: creates a full 60-question assessment without exposing answer keys."""
+    if count != _APTITUDE_TOTAL_QUESTIONS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Assessment must contain exactly {_APTITUDE_TOTAL_QUESTIONS} questions (20 per section).",
+        )
+    try:
+        return await asyncio.to_thread(_create_aptitude_attempt_sync)
     except HTTPException:
         raise
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"Failed to generate questions: {type(e).__name__}: {str(e)[:200]}")
+
+
+@app.get("/aptitude/{attempt_id}")
+async def get_aptitude_attempt(attempt_id: str):
+    """Return generation progress, active attempt state (without answer keys), or finalized grading result."""
+    with _aptitude_storage_lock:
+        attempt = _load_aptitude_attempt(attempt_id)
+        now = time.time()
+        if attempt.get("status") == "generating" and not _has_active_aptitude_job(attempt_id):
+            attempt = _mark_aptitude_attempt_failed(
+                attempt,
+                _APTITUDE_ORPHAN_ERROR_MESSAGE,
+                error_status=503,
+            )
+            return _public_aptitude_payload(attempt, now=now)
+        if (
+            attempt.get("status") == "in_progress"
+            and attempt.get("expires_at") is not None
+            and now >= float(attempt["expires_at"])
+        ):
+            return _finalize_aptitude_attempt(
+                attempt,
+                attempt.get("draft_answers", {}),
+                auto_submitted=True,
+                timed_out=True,
+                now=now,
+            )
+        return _public_aptitude_payload(attempt, now=now)
+
+
+@app.patch("/aptitude/{attempt_id}/progress")
+async def update_aptitude_progress(attempt_id: str, req: AptitudeProgressRequest):
+    """Persist draft selections, review flags, and question index while the timer is active."""
+    with _aptitude_storage_lock:
+        attempt = _load_aptitude_attempt(attempt_id)
+        status = attempt.get("status")
+        if status in ("submitted", "auto_submitted"):
+            raise HTTPException(status_code=409, detail="Assessment has already been finalized.")
+        if status == "generating":
+            raise HTTPException(status_code=409, detail="Assessment is still generating.")
+        if status != "in_progress" or attempt.get("expires_at") is None:
+            raise HTTPException(status_code=409, detail="Assessment is not active.")
+        now = time.time()
+        if now > float(attempt["expires_at"]) + _APTITUDE_PROGRESS_GRACE_SECONDS:
+            _finalize_aptitude_attempt(
+                attempt,
+                attempt.get("draft_answers", {}),
+                auto_submitted=True,
+                timed_out=True,
+                now=now,
+            )
+            raise HTTPException(status_code=409, detail="Assessment time has expired and the test was auto-submitted.")
+
+        valid_ids = {q["id"] for q in attempt["questions"]}
+        if req.answers is not None:
+            attempt["draft_answers"] = _validate_submitted_answers(req.answers, valid_ids)
+        if req.marked_for_review is not None:
+            attempt["marked_for_review"] = _validate_marked_ids(req.marked_for_review, valid_ids)
+        if req.current_index is not None:
+            attempt["current_index"] = max(0, min(len(attempt["questions"]) - 1, int(req.current_index)))
+        _save_aptitude_attempt(attempt)
+        return {
+            "attempt_id": attempt_id,
+            "status": attempt["status"],
+            "remaining_seconds": max(0, int(math.ceil(float(attempt["expires_at"]) - now))),
+        }
+
+
+@app.post("/aptitude/{attempt_id}/submit")
+async def submit_aptitude_test(attempt_id: str, req: AptitudeSubmitRequest):
+    """Authoritatively grade and finalize an aptitude assessment on the backend."""
+    with _aptitude_storage_lock:
+        attempt = _load_aptitude_attempt(attempt_id)
+        status = attempt.get("status")
+        if status in ("submitted", "auto_submitted"):
+            raise HTTPException(
+                status_code=409,
+                detail="This assessment has already been submitted and cannot be modified.",
+            )
+        if status == "generating":
+            raise HTTPException(status_code=409, detail="Assessment is still generating and cannot be submitted yet.")
+        if status != "in_progress" or attempt.get("expires_at") is None:
+            raise HTTPException(status_code=409, detail="Assessment generation failed and cannot be submitted.")
+
+        valid_ids = {q["id"] for q in attempt["questions"]}
+        submitted_answers = _validate_submitted_answers(req.answers, valid_ids)
+
+        now = time.time()
+        expires_at = float(attempt["expires_at"])
+        past_grace = now > expires_at + _APTITUDE_SUBMIT_GRACE_SECONDS
+        timed_out = now > expires_at
+        auto_submitted = bool(req.auto_submitted or timed_out)
+        # If the submission arrives past the grace window, grade only pre-expiry saved answers.
+        answers_to_grade = attempt.get("draft_answers", {}) if past_grace else submitted_answers
+
+        return _finalize_aptitude_attempt(
+            attempt,
+            answers_to_grade,
+            auto_submitted=auto_submitted,
+            timed_out=timed_out,
+            now=now,
+        )
 
 
 class StartInterviewRequest(BaseModel):

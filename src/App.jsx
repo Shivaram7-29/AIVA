@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { ArrowRight } from 'lucide-react';
@@ -12,6 +13,9 @@ import AIInterview from './components/AIInterview';
 import JobSearchAgent from './components/JobSearchAgent';
 import ApplicationTracker from './components/ApplicationTracker';
 import Settings from './components/Settings';
+import { LoadingState } from './components/ui';
+
+const CodingRound = lazy(() => import('./components/coding/CodingRound'));
 
 function App() {
   return (
@@ -28,7 +32,14 @@ function App() {
           <Route path="job-agent" element={<JobSearchAgent />} />
           <Route path="applications" element={<ApplicationTracker />} />
           <Route path="aptitude" element={<AptitudeTest />} />
-          <Route path="coding" element={<ComingSoon title="Coding Round" />} />
+          <Route
+            path="coding"
+            element={
+              <Suspense fallback={<LoadingState message="Loading coding workspace…" />}>
+                <CodingRound />
+              </Suspense>
+            }
+          />
           <Route path="interview" element={<AIInterview />} />
           <Route path="reports" element={<ComingSoon title="Reports" />} />
           <Route path="settings" element={<Settings />} />

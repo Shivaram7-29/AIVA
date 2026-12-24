@@ -1,6 +1,7 @@
 # Secrets — never commit
 .env
 *.env
+**/.env
 backend/.env
 
 # Python
@@ -16,3 +17,5 @@ dist/
 
 # Local app data
 backend/data/
+
+
