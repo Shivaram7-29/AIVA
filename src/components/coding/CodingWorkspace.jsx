@@ -30,9 +30,12 @@ const CodingWorkspace = ({
   consoleTab,
   onConsoleTabChange,
   sampleRunsByProblem,
+  sampleErrorsByProblem,
   customInput,
   onCustomInputChange,
   customRunResult,
+  customError,
+  submissionError,
   onRunSamples,
   onRunCustom,
   onSubmitQuestion,
@@ -63,6 +66,7 @@ const CodingWorkspace = ({
   const starterCode = currentProblem?.starter_code?.[currentLanguage] || '';
   const currentSubmission = currentProblemId ? questionSubmissions?.[currentProblemId] : null;
   const currentSampleRun = currentProblemId ? sampleRunsByProblem?.[currentProblemId] : null;
+  const currentSampleError = currentProblemId ? sampleErrorsByProblem?.[currentProblemId] : null;
   const currentHints = (currentProblemId && hintsByProblem?.[currentProblemId]) || {};
   const currentHintError = currentProblemId ? hintErrorByProblem?.[currentProblemId] : '';
   const highestHintUnlocked = [1, 2, 3].reduce(
@@ -348,11 +352,14 @@ const CodingWorkspace = ({
             activeTab={consoleTab}
             onTabChange={onConsoleTabChange}
             sampleRun={currentSampleRun}
+            sampleError={currentSampleError}
             customInput={customInput}
             onCustomInputChange={onCustomInputChange}
             customRun={customRunResult}
+            customError={customError}
             onRunCustom={onRunCustom}
             questionSubmission={currentSubmission}
+            submissionError={submissionError}
             isRunningSamples={isRunningSamples}
             isRunningCustom={isRunningCustom}
             isSubmittingQuestion={isSubmittingQuestion}

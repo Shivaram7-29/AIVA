@@ -25,11 +25,11 @@ import main  # noqa: E402
 
 def _offline_unavailable_provider() -> Judge0Provider:
     def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/languages":
+        if request.url.path.endswith("/languages"):
             return httpx.Response(
                 200,
                 json=[
-                    {"id": 100, "name": "Python (3.12.5)"},
+                    {"id": 113, "name": "Python (3.14)"},
                     {"id": 91, "name": "Java (JDK 17.0.6)"},
                     {"id": 105, "name": "C++ (GCC 14.1.0)"},
                     {"id": 102, "name": "JavaScript (Node.js 22.08.0)"},
@@ -441,6 +441,75 @@ class CodingPhase2ALifecycleTests(unittest.TestCase):
                     f"/coding/{corrupt_id}", headers={"X-Client-Session": "restart-corrupt"}
                 ).json()
                 self.assertEqual(restored_corrupt["status"], "failed")
+
+    def test_consecutive_attempts_do_not_repeat_previous_problem_ids(self):
+        fake_now = [4_000_000.0]
+
+        def clock():
+            return fake_now[0]
+
+        prev_ids: set[str] | None = None
+        with mock.patch("coding_router.time.time", side_effect=clock):
+            for idx in range(10):
+                fake_now[0] = 4_000_000.0 + idx * 100.0
+                start_res = self.api.post(
+                    "/coding/start",
+                    headers={"X-Client-Session": "no-repeat-session"},
+                )
+                self.assertEqual(start_res.status_code, 200)
+                attempt = start_res.json()
+                current_ids = {p["id"] for p in attempt["problems"]}
+                self.assertEqual(len(current_ids), 3)
+                if prev_ids is not None:
+                    self.assertEqual(
+                        prev_ids & current_ids,
+                        set(),
+                        f"Attempt {idx} repeated problem(s): {prev_ids & current_ids}",
+                    )
+                prev_ids = current_ids
+                sub_res = self.api.post(
+                    f"/coding/{attempt['attempt_id']}/submit",
+                    headers={"X-Client-Session": "no-repeat-session"},
+                    json={},
+                )
+                self.assertEqual(sub_res.status_code, 200)
+
+        # Verify helper returns the most recent attempt's IDs and isolates by session
+        found = coding_router._find_most_recent_attempt_problem_ids("no-repeat-session")
+        self.assertEqual(found, prev_ids)
+        self.assertIsNone(coding_router._find_most_recent_attempt_problem_ids("brand-new-session"))
+        self.assertIsNone(coding_router._find_most_recent_attempt_problem_ids(None))
+
+    def test_select_assessment_problems_falls_back_when_tier_has_only_one_problem(self):
+        bank = coding_bank.load_coding_bank()
+        easy_one = next(p for p in bank["problems"] if p["difficulty"] == "Easy")
+        med_pool = [p for p in bank["problems"] if p["difficulty"] == "Medium"][:2]
+        hard_one = next(p for p in bank["problems"] if p["difficulty"] == "Hard")
+
+        single_tier_bank = {
+            "version": bank.get("version", "1.0.0"),
+            "languages": bank["languages"],
+            "problems": [easy_one, med_pool[0], hard_one],
+        }
+        all_excluded = {easy_one["id"], med_pool[0]["id"], hard_one["id"]}
+        with mock.patch.object(coding_bank, "load_coding_bank", return_value=single_tier_bank):
+            picked = coding_router._select_assessment_problems(exclude_ids=all_excluded)
+        self.assertEqual([p["id"] for p in picked], [easy_one["id"], med_pool[0]["id"], hard_one["id"]])
+        self.assertEqual(sum(p["points"] for p in picked), 100)
+
+        # Mixed bank: 1 Easy (falls back), 2 Medium (must avoid excluded), 1 Hard (falls back)
+        mixed_bank = {
+            "version": bank.get("version", "1.0.0"),
+            "languages": bank["languages"],
+            "problems": [easy_one, med_pool[0], med_pool[1], hard_one],
+        }
+        with mock.patch.object(coding_bank, "load_coding_bank", return_value=mixed_bank):
+            picked_mixed = coding_router._select_assessment_problems(exclude_ids=all_excluded)
+        picked_ids = {p["id"] for p in picked_mixed}
+        self.assertIn(easy_one["id"], picked_ids)
+        self.assertIn(med_pool[1]["id"], picked_ids)
+        self.assertNotIn(med_pool[0]["id"], picked_ids)
+        self.assertIn(hard_one["id"], picked_ids)
 
     def test_aptitude_routes_still_registered_and_unaffected(self):
         route_paths = set(main.app.openapi()["paths"].keys())

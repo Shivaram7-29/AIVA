@@ -310,20 +310,66 @@ def _snapshot_problem_for_attempt(problem: dict[str, Any], difficulty: str) -> d
     return snapshot
 
 
-def _select_assessment_problems(bank_path: Optional[str] = None) -> list[dict[str, Any]]:
+def _find_most_recent_attempt_problem_ids(
+    client_session: Optional[str],
+    attempts_dir: Optional[str] = None,
+) -> Optional[set[str]]:
+    """Return the problem IDs from the caller's most recent coding attempt, if any."""
+    if not client_session:
+        return None
+    best_sort_key: Optional[tuple[float, float, str]] = None
+    best_ids: Optional[set[str]] = None
+
+    for filepath in _list_coding_attempt_files(attempts_dir=attempts_dir):
+        try:
+            with open(filepath, "r", encoding="utf-8") as handle:
+                data = json.load(handle)
+        except (OSError, json.JSONDecodeError, ValueError):
+            continue
+        if not isinstance(data, dict) or data.get("client_session") != client_session:
+            continue
+        problems = data.get("problems")
+        if not isinstance(problems, list) or not problems:
+            continue
+        ids = {str(p["id"]) for p in problems if isinstance(p, dict) and p.get("id")}
+        if not ids:
+            continue
+        try:
+            created_ts = float(data.get("created_at") or data.get("started_at") or 0.0)
+        except (TypeError, ValueError):
+            created_ts = 0.0
+        try:
+            submitted_ts = float(data.get("submitted_at") or 0.0)
+        except (TypeError, ValueError):
+            submitted_ts = 0.0
+        sort_key = (created_ts, submitted_ts, filepath)
+        if best_sort_key is None or sort_key > best_sort_key:
+            best_sort_key = sort_key
+            best_ids = ids
+
+    return best_ids
+
+
+def _select_assessment_problems(
+    bank_path: Optional[str] = None,
+    exclude_ids: Optional[set[str]] = None,
+) -> list[dict[str, Any]]:
     """Select 1 Easy (20), 1 Medium (30), and 1 Hard (50) unique problem."""
     bank = coding_bank.load_coding_bank(bank_path=bank_path)
     problems = bank["problems"]
+    excluded = exclude_ids or set()
     selected: list[dict[str, Any]] = []
     seen_ids: set[str] = set()
 
     for diff in CODING_DIFFICULTY_ORDER:
-        pool = [p for p in problems if p.get("difficulty") == diff and p.get("id") not in seen_ids]
-        if not pool:
+        base_pool = [p for p in problems if p.get("difficulty") == diff and p.get("id") not in seen_ids]
+        if not base_pool:
             raise HTTPException(
                 status_code=500,
                 detail=f"Coding problem bank does not have an available {diff} problem.",
             )
+        filtered_pool = [p for p in base_pool if p.get("id") not in excluded]
+        pool = filtered_pool if filtered_pool else base_pool
         chosen = random.choice(pool)
         seen_ids.add(chosen["id"])
         selected.append(_snapshot_problem_for_attempt(chosen, diff))
@@ -1576,7 +1622,8 @@ async def start_coding_assessment(
                             _coding_session_active.pop(clean_session, None)
 
             if expired_to_finalize is None:
-                selected_problems = _select_assessment_problems()
+                exclude_ids = _find_most_recent_attempt_problem_ids(clean_session)
+                selected_problems = _select_assessment_problems(exclude_ids=exclude_ids)
                 attempt_id = uuid.uuid4().hex
                 expires_at = now + CODING_DURATION_SECONDS
                 attempt = {

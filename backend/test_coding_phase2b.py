@@ -28,7 +28,7 @@ import main  # noqa: E402
 
 
 _LANG_CATALOG = [
-    {"id": 100, "name": "Python (3.12.5)"},
+    {"id": 113, "name": "Python (3.14)"},
     {"id": 91, "name": "Java (JDK 17.0.6)"},
     {"id": 105, "name": "C++ (GCC 14.1.0)"},
     {"id": 102, "name": "JavaScript (Node.js 22.08.0)"},
@@ -56,14 +56,13 @@ class ScriptedJudge0Mock:
         self._lock = threading.Lock()
 
     def handler(self, request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/languages":
+        if request.url.path.endswith("/languages"):
             return httpx.Response(200, json=_LANG_CATALOG)
 
-        if request.url.path == "/submissions" and request.method == "POST":
+        if request.url.path.endswith("/submissions") and request.method == "POST":
             body = json.loads(request.content.decode("utf-8"))
             req_record = {
                 "language_id": body.get("language_id"),
-                "compiler_options": body.get("compiler_options"),
                 "source_code": _unb64(body.get("source_code")),
                 "stdin": _unb64(body.get("stdin")),
                 "expected_output": (
@@ -72,6 +71,8 @@ class ScriptedJudge0Mock:
                     else None
                 ),
             }
+            if "compiler_options" in body:
+                req_record["compiler_options"] = body["compiler_options"]
             with self._lock:
                 self.submissions.append(req_record)
             decision = self.resolver(req_record)
@@ -85,7 +86,7 @@ class ScriptedJudge0Mock:
                 self._tokens[token] = decision
             return httpx.Response(201, json={"token": token})
 
-        if request.url.path.startswith("/submissions/") and request.method == "GET":
+        if "/submissions/" in request.url.path and request.method == "GET":
             token = request.url.path.split("/submissions/", 1)[1]
             with self._lock:
                 decision = self._tokens.get(token, {})
@@ -138,8 +139,9 @@ class ScriptedJudge0Mock:
 
         return httpx.Response(404, json={"error": "unknown endpoint"})
 
-    def make_provider(self, *, max_poll_wait: float = 15.0) -> Judge0Provider:
+    def make_provider(self, *, max_poll_wait: float = 15.0, base_url: Optional[str] = None) -> Judge0Provider:
         return Judge0Provider(
+            base_url=base_url,
             http_client=httpx.Client(transport=httpx.MockTransport(self.handler)),
             max_retries=0,
             retry_base_delay=0.0,
@@ -169,6 +171,10 @@ def _solve_by_expected(req: dict) -> dict:
 
 class CodingPhase2BExecutionTests(unittest.TestCase):
     def setUp(self):
+        clean_env = {k: v for k, v in os.environ.items() if not k.startswith("JUDGE0_")}
+        env_patcher = mock.patch.dict(os.environ, clean_env, clear=True)
+        env_patcher.start()
+        self.addCleanup(env_patcher.stop)
         self._tmp_dir = tempfile.TemporaryDirectory()
         self._coding_dir = os.path.join(self._tmp_dir.name, "coding")
         self._apt_dir = os.path.join(self._tmp_dir.name, "aptitude")
@@ -343,7 +349,7 @@ class CodingPhase2BExecutionTests(unittest.TestCase):
         aid = attempt["attempt_id"]
         pid = attempt["problems"][0]["id"]
 
-        expected_ids = {"python": 100, "java": 91, "cpp": 105, "javascript": 102}
+        expected_ids = {"python": 113, "java": 91, "cpp": 105, "javascript": 102}
         for lang, expected_id in expected_ids.items():
             before_len = len(mock_j0.submissions)
             r = self.api.post(
@@ -361,7 +367,7 @@ class CodingPhase2BExecutionTests(unittest.TestCase):
             recorded = mock_j0.submissions[before_len]
             self.assertEqual(recorded["language_id"], expected_id)
             if lang == "cpp":
-                self.assertEqual(recorded["compiler_options"], "-std=c++17")
+                self.assertNotIn("compiler_options", recorded)
 
     def test_question_submit_partial_scoring_resubmit_and_hidden_sanitization(self):
         secret_stderr = "HIDDEN_ERR_SECRET_9912"

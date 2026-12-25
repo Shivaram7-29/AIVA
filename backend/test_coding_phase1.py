@@ -113,7 +113,7 @@ class CodingBankTests(unittest.TestCase):
 
 
 _MODERN_JUDGE0_CATALOG = [
-    {"id": 100, "name": "Python (3.12.5)", "is_archived": False},
+    {"id": 113, "name": "Python (3.14)", "is_archived": False},
     {"id": 91, "name": "Java (JDK 17.0.6)", "is_archived": False},
     {"id": 105, "name": "C++ (GCC 14.1.0)", "is_archived": False},
     {"id": 102, "name": "JavaScript (Node.js 22.08.0)", "is_archived": False},
@@ -124,9 +124,15 @@ _MODERN_JUDGE0_CATALOG = [
 
 
 class Judge0ProviderTests(unittest.TestCase):
+    def setUp(self):
+        clean_env = {k: v for k, v in os.environ.items() if not k.startswith("JUDGE0_")}
+        patcher = mock.patch.dict(os.environ, clean_env, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def _make_provider(self, handler, *, serve_default_languages: bool = True, **kwargs):
         def wrapped(request: httpx.Request) -> httpx.Response:
-            if serve_default_languages and request.method == "GET" and request.url.path == "/languages":
+            if serve_default_languages and request.method == "GET" and request.url.path.endswith("/languages"):
                 return httpx.Response(200, json=_MODERN_JUDGE0_CATALOG)
             return handler(request)
 
@@ -140,15 +146,19 @@ class Judge0ProviderTests(unittest.TestCase):
         )
 
     def test_default_official_public_endpoint_and_modern_languages(self):
-        provider = self._make_provider(lambda req: httpx.Response(200, json=[]))
-        self.assertEqual(provider.base_url, "https://ce.judge0.com")
-        self.assertEqual(provider.resolve_language_id("python"), 100)
+        clean_env = {k: v for k, v in os.environ.items() if k not in ("JUDGE0_BASE_URL", "JUDGE0_API_URL", "JUDGE0_API_KEY")}
+        with mock.patch.dict(os.environ, clean_env, clear=True):
+            provider = self._make_provider(lambda req: httpx.Response(200, json=[]))
+        self.assertEqual(provider.base_url, "https://api.onlinecompiler.io/api/judge0")
+        self.assertEqual(provider.api_key, "")
+        self.assertEqual(provider.max_concurrent_executions, 3)
+        self.assertEqual(provider.resolve_language_id("python"), 113)
         self.assertEqual(provider.resolve_language_id("java"), 91)
         self.assertEqual(provider.resolve_language_id("cpp"), 105)
         self.assertEqual(provider.resolve_language_id("javascript"), 102)
 
         verified = provider.verify_languages()
-        self.assertEqual(verified["python"]["name"], "Python (3.12.5)")
+        self.assertEqual(verified["python"]["name"], "Python (3.14)")
         self.assertEqual(verified["java"]["name"], "Java (JDK 17.0.6)")
         self.assertEqual(verified["cpp"]["compiler_options"], "-std=c++17")
         self.assertEqual(verified["javascript"]["name"], "JavaScript (Node.js 22.08.0)")
@@ -199,7 +209,7 @@ class Judge0ProviderTests(unittest.TestCase):
             captured_bodies = []
 
             def cpp_override_handler(req: httpx.Request) -> httpx.Response:
-                if req.url.path == "/languages":
+                if req.url.path.endswith("/languages"):
                     return httpx.Response(200, json=gcc9_catalog)
                 if req.method == "POST":
                     captured_bodies.append(json.loads(req.content.decode("utf-8")))
@@ -209,11 +219,45 @@ class Judge0ProviderTests(unittest.TestCase):
                     json={"token": "tok-cpp", "status": {"id": 3, "description": "Accepted"}, "stdout": _b64("ok")},
                 )
 
-            valid_override = self._make_provider(cpp_override_handler, serve_default_languages=False)
+            valid_override = self._make_provider(
+                cpp_override_handler,
+                serve_default_languages=False,
+                base_url="https://ce.judge0.com",
+            )
             out = valid_override.execute("int main(){return 0;}", "cpp", expected_output="ok")
             self.assertTrue(out["passed"])
             self.assertEqual(captured_bodies[0]["language_id"], 54)
             self.assertEqual(captured_bodies[0]["compiler_options"], "-std=c++17")
+
+        # 5. Live OnlineCompiler.io modern catalog passes with default IDs (no env override needed)
+        online_catalog = [
+            {"id": 113, "name": "Python (3.14)"},
+            {"id": 91, "name": "Java (OpenJDK 25)"},
+            {"id": 105, "name": "C++ (GCC 15)"},
+            {"id": 102, "name": "JavaScript (Node.js 24)"},
+        ]
+        oc_provider = self._make_provider(
+            lambda _req: httpx.Response(200, json=online_catalog),
+            serve_default_languages=False,
+        )
+        oc_verified = oc_provider.verify_languages()
+        self.assertEqual(oc_verified["python"]["id"], 113)
+        self.assertEqual(oc_verified["java"]["name"], "Java (OpenJDK 25)")
+        self.assertEqual(oc_verified["cpp"]["name"], "C++ (GCC 15)")
+        self.assertEqual(oc_verified["javascript"]["name"], "JavaScript (Node.js 24)")
+
+        # 6. Old OpenJDK 11 is still rejected cleanly
+        old_java_catalog = [
+            dict(item, name="Java (OpenJDK 11)") if item["id"] == 91 else item
+            for item in online_catalog
+        ]
+        with mock.patch.dict(os.environ, {"JUDGE0_LANG_ID_PYTHON": "113"}):
+            old_java_provider = self._make_provider(
+                lambda _req: httpx.Response(200, json=old_java_catalog),
+                serve_default_languages=False,
+            )
+            with self.assertRaises(coding_sandbox.SandboxUnavailableError):
+                old_java_provider.verify_languages()
 
     def test_submission_uses_base64_and_polls_async_until_accepted(self):
         seen_requests = []
@@ -223,17 +267,17 @@ class Judge0ProviderTests(unittest.TestCase):
             nonlocal poll_count
             seen_requests.append((request.method, str(request.url)))
 
-            if request.method == "POST" and request.url.path == "/submissions":
+            if request.method == "POST" and request.url.path.endswith("/submissions"):
                 self.assertEqual(request.url.params.get("base64_encoded"), "true")
                 self.assertEqual(request.url.params.get("wait"), "false")
                 body = json.loads(request.content.decode("utf-8"))
                 self.assertEqual(base64.b64decode(body["source_code"]).decode("utf-8"), "print('hi')\n")
                 self.assertEqual(base64.b64decode(body["stdin"]).decode("utf-8"), "42\n")
                 self.assertEqual(base64.b64decode(body["expected_output"]).decode("utf-8"), "hi")
-                self.assertEqual(body["language_id"], 100)
+                self.assertEqual(body["language_id"], 113)
                 return httpx.Response(201, json={"token": "tok-123"})
 
-            if request.method == "GET" and request.url.path == "/submissions/tok-123":
+            if request.method == "GET" and request.url.path.endswith("/submissions/tok-123"):
                 self.assertEqual(request.url.params.get("base64_encoded"), "true")
                 poll_count += 1
                 if poll_count == 1:
@@ -469,6 +513,174 @@ class Judge0ProviderTests(unittest.TestCase):
             provider.execute("   ", "python")
         with self.assertRaises(coding_sandbox.SandboxValidationError):
             provider.execute("x" * (coding_sandbox.MAX_SOURCE_CODE_BYTES + 1), "python")
+
+    def test_env_base_url_and_x_auth_token_header_behavior(self):
+        seen_headers: list[tuple[str, str, Optional[str]]] = []
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            seen_headers.append((req.method, req.url.path, req.headers.get("X-Auth-Token")))
+            if req.url.path.endswith("/languages"):
+                return httpx.Response(200, json=_MODERN_JUDGE0_CATALOG)
+            if req.method == "POST":
+                return httpx.Response(201, json={"token": "tok-auth"})
+            return httpx.Response(
+                200,
+                json={"token": "tok-auth", "status": {"id": 3, "description": "Accepted"}, "stdout": _b64("ok")},
+            )
+
+        with mock.patch.dict(
+            os.environ,
+            {
+                "JUDGE0_BASE_URL": "https://custom.judge0.example/api/judge0/",
+                "JUDGE0_API_KEY": "dummy-header-token-value",
+            },
+        ):
+            provider = coding_sandbox.Judge0Provider(
+                http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+                poll_interval_seconds=0.0,
+                retry_base_delay=0.0,
+            )
+            self.assertEqual(provider.base_url, "https://custom.judge0.example/api/judge0")
+            out = provider.execute("print('ok')", "python", expected_output="ok")
+            self.assertTrue(out["passed"])
+
+        self.assertTrue(len(seen_headers) >= 3)
+        for _method, _path, tok in seen_headers:
+            self.assertEqual(tok, "dummy-header-token-value")
+
+        # When JUDGE0_API_KEY is unset, X-Auth-Token header is omitted cleanly
+        seen_headers.clear()
+        clean_env = {k: v for k, v in os.environ.items() if k != "JUDGE0_API_KEY"}
+        with mock.patch.dict(os.environ, clean_env, clear=True):
+            no_key_provider = coding_sandbox.Judge0Provider(
+                http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+                poll_interval_seconds=0.0,
+                retry_base_delay=0.0,
+            )
+            out2 = no_key_provider.execute("print('ok')", "python", expected_output="ok")
+            self.assertTrue(out2["passed"])
+        for _method, _path, tok in seen_headers:
+            self.assertIsNone(tok)
+
+    def test_concurrency_capped_to_at_most_three_simultaneous_runs(self):
+        import threading
+        import time as _time
+        from concurrent.futures import ThreadPoolExecutor
+
+        lock = threading.Lock()
+        active = 0
+        max_active = 0
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            nonlocal active, max_active
+            if req.url.path.endswith("/languages"):
+                return httpx.Response(200, json=_MODERN_JUDGE0_CATALOG)
+            if req.method == "POST":
+                with lock:
+                    active += 1
+                    if active > max_active:
+                        max_active = active
+                _time.sleep(0.03)
+                return httpx.Response(201, json={"token": "tok-c"})
+            with lock:
+                active -= 1
+            return httpx.Response(
+                200,
+                json={"token": "tok-c", "status": {"id": 3, "description": "Accepted"}, "stdout": _b64("ok")},
+            )
+
+        provider = coding_sandbox.Judge0Provider(
+            http_client=httpx.Client(transport=httpx.MockTransport(handler)),
+            poll_interval_seconds=0.0,
+            retry_base_delay=0.0,
+            verify_languages_on_use=False,
+            max_concurrent_executions=9,  # Must still clamp <= 3
+        )
+        self.assertEqual(provider.max_concurrent_executions, 3)
+
+        with ThreadPoolExecutor(max_workers=9) as pool:
+            results = list(pool.map(lambda _i: provider.execute("print('ok')", "python", expected_output="ok"), range(9)))
+
+        self.assertEqual(len(results), 9)
+        self.assertTrue(all(r["passed"] for r in results))
+        self.assertLessEqual(max_active, 3)
+        self.assertEqual(active, 0)
+
+    def test_strips_raw_html_and_redacts_api_key_in_upstream_errors(self):
+        html_with_title = (
+            "<!DOCTYPE html><html><head><title>502 Bad Gateway | Proxy</title></head>"
+            "<body><h1>Bad Gateway</h1><script>alert(1)</script></body></html>"
+        )
+        html_no_title = "<!DOCTYPE html><html><body><div>Downstream outage</div></body></html>"
+
+        p_title = self._make_provider(
+            lambda _r: httpx.Response(502, text=html_with_title, headers={"content-type": "text/html"}),
+            max_retries=0,
+        )
+        with self.assertRaises(coding_sandbox.SandboxUnavailableError) as ctx1:
+            p_title.execute("print(1)", "python")
+        self.assertNotIn("<!DOCTYPE", ctx1.exception.detail)
+        self.assertNotIn("<html", ctx1.exception.detail.lower())
+        self.assertIn("502 Bad Gateway | Proxy", ctx1.exception.detail)
+
+        p_notitle = self._make_provider(
+            lambda _r: httpx.Response(503, text=html_no_title, headers={"content-type": "text/html"}),
+            max_retries=0,
+        )
+        with self.assertRaises(coding_sandbox.SandboxOverloadError) as ctx2:
+            p_notitle.execute("print(1)", "python")
+        self.assertNotIn("<!DOCTYPE", ctx2.exception.detail)
+        self.assertNotIn("<div", ctx2.exception.detail.lower())
+
+        p_200_html = self._make_provider(
+            lambda _r: httpx.Response(200, text=html_with_title, headers={"content-type": "text/html"}),
+            max_retries=0,
+        )
+        with self.assertRaises(coding_sandbox.SandboxUnavailableError) as ctx3:
+            p_200_html.execute("print(1)", "python")
+        self.assertNotIn("<!DOCTYPE", ctx3.exception.detail)
+
+        p_key_echo = self._make_provider(
+            lambda _r: httpx.Response(429, json={"error": "Rejected key dummy-secret-value-123"}),
+            max_retries=0,
+            api_key="dummy-secret-value-123",
+        )
+        with self.assertRaises(coding_sandbox.SandboxRateLimitError) as ctx4:
+            p_key_echo.execute("print(1)", "python")
+        self.assertNotIn("dummy-secret-value-123", ctx4.exception.detail)
+        self.assertIn("[redacted]", ctx4.exception.detail)
+
+    def test_omits_compiler_options_for_onlinecompiler_but_keeps_for_judge0_ce(self):
+        captured: list[dict] = []
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            if req.url.path.endswith("/languages"):
+                return httpx.Response(200, json=_MODERN_JUDGE0_CATALOG)
+            if req.method == "POST":
+                captured.append(json.loads(req.content.decode("utf-8")))
+                return httpx.Response(201, json={"token": "tok-opt"})
+            return httpx.Response(
+                200,
+                json={"token": "tok-opt", "status": {"id": 3, "description": "Accepted"}, "stdout": _b64("ok")},
+            )
+
+        oc_provider = self._make_provider(handler, base_url="https://api.onlinecompiler.io/api/judge0")
+        oc_res = oc_provider.execute("int main(){return 0;}", "cpp", expected_output="ok")
+        self.assertTrue(oc_res["passed"])
+        self.assertNotIn("compiler_options", captured[-1])
+
+        oc_apex_provider = self._make_provider(handler, base_url="https://onlinecompiler.io/api/judge0")
+        oc_apex_provider.execute("int main(){return 0;}", "cpp", expected_output="ok")
+        self.assertNotIn("compiler_options", captured[-1])
+
+        ce_provider = self._make_provider(handler, base_url="https://ce.judge0.com")
+        ce_res = ce_provider.execute("int main(){return 0;}", "cpp", expected_output="ok")
+        self.assertTrue(ce_res["passed"])
+        self.assertEqual(captured[-1].get("compiler_options"), "-std=c++17")
+
+        lookalike_provider = self._make_provider(handler, base_url="https://notonlinecompiler.io/api/judge0")
+        lookalike_provider.execute("int main(){return 0;}", "cpp", expected_output="ok")
+        self.assertEqual(captured[-1].get("compiler_options"), "-std=c++17")
 
 
 if __name__ == "__main__":

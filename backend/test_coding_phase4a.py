@@ -30,7 +30,7 @@ import main  # noqa: E402
 
 def _mock_judge0_passing() -> Judge0Provider:
     catalog = [
-        {"id": 100, "name": "Python (3.12.5)"},
+        {"id": 113, "name": "Python (3.14)"},
         {"id": 91, "name": "Java (JDK 17.0.6)"},
         {"id": 105, "name": "C++ (GCC 14.1.0)"},
         {"id": 102, "name": "JavaScript (Node.js 22.08.0)"},
@@ -39,15 +39,15 @@ def _mock_judge0_passing() -> Judge0Provider:
     counter = {"n": 0}
 
     def handler(request: httpx.Request) -> httpx.Response:
-        if request.url.path == "/languages":
+        if request.url.path.endswith("/languages"):
             return httpx.Response(200, json=catalog)
-        if request.url.path == "/submissions" and request.method == "POST":
+        if request.url.path.endswith("/submissions") and request.method == "POST":
             body = json.loads(request.content.decode("utf-8"))
             counter["n"] += 1
             tok = f"h-tok-{counter['n']}"
             tokens[tok] = body.get("expected_output") or ""
             return httpx.Response(201, json={"token": tok})
-        if request.url.path.startswith("/submissions/") and request.method == "GET":
+        if "/submissions/" in request.url.path and request.method == "GET":
             tok = request.url.path.split("/submissions/", 1)[1]
             return httpx.Response(
                 200,
@@ -74,6 +74,10 @@ def _mock_judge0_passing() -> Judge0Provider:
 
 class CodingPhase4AHintTests(unittest.TestCase):
     def setUp(self):
+        clean_env = {k: v for k, v in os.environ.items() if not k.startswith("JUDGE0_")}
+        env_patcher = mock.patch.dict(os.environ, clean_env, clear=True)
+        env_patcher.start()
+        self.addCleanup(env_patcher.stop)
         self._tmp_dir = tempfile.TemporaryDirectory()
         self._coding_dir = os.path.join(self._tmp_dir.name, "coding")
         self._apt_dir = os.path.join(self._tmp_dir.name, "aptitude")

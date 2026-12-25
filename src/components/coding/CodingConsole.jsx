@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { CheckCircle2, XCircle, Lock, Loader2, Play, Clock, HardDrive } from 'lucide-react';
+import { AlertCircle, CheckCircle2, XCircle, Lock, Loader2, Play, Clock, HardDrive } from 'lucide-react';
 import {
   CODING_CUSTOM_STDIN_MAX_BYTES,
   formatVerdictLabel,
@@ -40,15 +40,52 @@ const OutputBlock = ({ label, text, subtle = false }) => {
   );
 };
 
+const ExecutionErrorBox = ({ title, error, testId }) => {
+  if (!error?.message) return null;
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      data-testid={testId}
+      className="rounded-xl p-3 flex items-start gap-2.5 text-[12.5px]"
+      style={{
+        background: 'rgba(255, 255, 255, 0.045)',
+        border: '1px solid rgba(255, 255, 255, 0.16)',
+      }}
+    >
+      <AlertCircle className="w-4 h-4 text-white/75 flex-shrink-0 mt-0.5" strokeWidth={1.75} />
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="font-medium text-white">{title}</span>
+          {error.status > 0 && (
+            <span
+              className="text-[10.5px] font-mono px-1.5 py-0.5 rounded-md text-white/75"
+              style={{ background: 'rgba(255, 255, 255, 0.09)' }}
+            >
+              HTTP {error.status}
+            </span>
+          )}
+        </div>
+        <p className="text-[12px] text-white/70 leading-relaxed whitespace-pre-wrap break-words m-0">
+          {error.message}
+        </p>
+      </div>
+    </div>
+  );
+};
+
 const CodingConsole = ({
   activeTab,
   onTabChange,
   sampleRun,
+  sampleError,
   customInput,
   onCustomInputChange,
   customRun,
+  customError,
   onRunCustom,
   questionSubmission,
+  submissionError,
   isRunningSamples,
   isRunningCustom,
   isSubmittingQuestion,
@@ -136,11 +173,18 @@ const CodingConsole = ({
       >
         {activeTab === 'samples' && (
           <div className="space-y-3">
+            <ExecutionErrorBox
+              title="Sample Execution Error"
+              error={sampleError}
+              testId="sample-execution-error"
+            />
             {!sampleRun ? (
-              <p className="text-white/40 py-6 text-center">
-                Click <span className="text-white/75 font-medium">Run Samples</span> (or press
-                Ctrl+Enter) to verify your solution against visible sample cases.
-              </p>
+              !sampleError && (
+                <p className="text-white/40 py-6 text-center">
+                  Click <span className="text-white/75 font-medium">Run Samples</span> (or press
+                  Ctrl+Enter) to verify your solution against visible sample cases.
+                </p>
+              )
             ) : (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -250,6 +294,12 @@ const CodingConsole = ({
               </p>
             )}
 
+            <ExecutionErrorBox
+              title="Custom Execution Error"
+              error={customError}
+              testId="custom-execution-error"
+            />
+
             {customRun && (
               <div
                 className="rounded-xl p-3 space-y-2.5"
@@ -274,10 +324,17 @@ const CodingConsole = ({
 
         {activeTab === 'submission' && (
           <div className="space-y-3">
+            <ExecutionErrorBox
+              title="Submission Execution Error"
+              error={submissionError}
+              testId="submission-execution-error"
+            />
             {!questionSubmission ? (
-              <p className="text-white/40 py-6 text-center">
-                Submit your solution for this problem to run all visible and hidden test cases.
-              </p>
+              !submissionError && (
+                <p className="text-white/40 py-6 text-center">
+                  Submit your solution for this problem to run all visible and hidden test cases.
+                </p>
+              )
             ) : (
               <>
                 <div

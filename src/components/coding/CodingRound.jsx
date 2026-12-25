@@ -42,8 +42,11 @@ const CodingRound = () => {
   const [isRequestingHint, setIsRequestingHint] = useState(false);
   const [hintErrorByProblem, setHintErrorByProblem] = useState({});
   const [sampleRunsByProblem, setSampleRunsByProblem] = useState({});
+  const [sampleErrorsByProblem, setSampleErrorsByProblem] = useState({});
   const [customInputByProblem, setCustomInputByProblem] = useState({});
   const [customRunsByProblem, setCustomRunsByProblem] = useState({});
+  const [customErrorsByProblem, setCustomErrorsByProblem] = useState({});
+  const [submissionErrorsByProblem, setSubmissionErrorsByProblem] = useState({});
   const [consoleTab, setConsoleTab] = useState('samples');
 
   const [timeLeft, setTimeLeft] = useState(CODING_DURATION_SECONDS);
@@ -700,8 +703,10 @@ const CodingRound = () => {
     const initialProblem = problemsRef.current[currentIndexRef.current];
     if (!initialProblem || !activeId || submitLockRef.current) return;
 
+    let targetProblemId = initialProblem.id;
     setError('');
     setRetryFinalSubmitAuto(null);
+    setSampleErrorsByProblem((prev) => ({ ...prev, [targetProblemId]: null }));
     setConsoleTab('samples');
     setIsRunningSamples(true);
     try {
@@ -712,6 +717,9 @@ const CodingRound = () => {
       }
 
       const problem = problemsRef.current[currentIndexRef.current];
+      if (!problem) return;
+      targetProblemId = problem.id;
+      setSampleErrorsByProblem((prev) => ({ ...prev, [targetProblemId]: null }));
       const lang =
         (problem && selectedLangByProbRef.current[problem.id]) ||
         defaultLanguageRef.current ||
@@ -738,8 +746,16 @@ const CodingRound = () => {
           mode: 'samples',
         },
       });
+      if (attemptIdRef.current !== activeId || stageRef.current !== 'active') return;
       setSampleRunsByProblem((prev) => ({ ...prev, [problem.id]: res }));
+      setSampleErrorsByProblem((prev) => ({ ...prev, [problem.id]: null }));
     } catch (err) {
+      if (attemptIdRef.current === activeId && stageRef.current === 'active' && err.status !== 409) {
+        setSampleErrorsByProblem((prev) => ({
+          ...prev,
+          [targetProblemId]: { status: err.status, message: err.message },
+        }));
+      }
       await handleConflictRefresh(err);
     } finally {
       setIsRunningSamples(false);
@@ -751,8 +767,10 @@ const CodingRound = () => {
     const initialProblem = problemsRef.current[currentIndexRef.current];
     if (!initialProblem || !activeId || submitLockRef.current) return;
 
+    let targetProblemId = initialProblem.id;
     setError('');
     setRetryFinalSubmitAuto(null);
+    setCustomErrorsByProblem((prev) => ({ ...prev, [targetProblemId]: null }));
     setConsoleTab('custom');
     setIsRunningCustom(true);
     try {
@@ -762,6 +780,9 @@ const CodingRound = () => {
       }
 
       const problem = problemsRef.current[currentIndexRef.current];
+      if (!problem) return;
+      targetProblemId = problem.id;
+      setCustomErrorsByProblem((prev) => ({ ...prev, [targetProblemId]: null }));
       const lang =
         (problem && selectedLangByProbRef.current[problem.id]) ||
         defaultLanguageRef.current ||
@@ -786,8 +807,16 @@ const CodingRound = () => {
           custom_input: stdinText,
         },
       });
+      if (attemptIdRef.current !== activeId || stageRef.current !== 'active') return;
       setCustomRunsByProblem((prev) => ({ ...prev, [problem.id]: res }));
+      setCustomErrorsByProblem((prev) => ({ ...prev, [problem.id]: null }));
     } catch (err) {
+      if (attemptIdRef.current === activeId && stageRef.current === 'active' && err.status !== 409) {
+        setCustomErrorsByProblem((prev) => ({
+          ...prev,
+          [targetProblemId]: { status: err.status, message: err.message },
+        }));
+      }
       await handleConflictRefresh(err);
     } finally {
       setIsRunningCustom(false);
@@ -799,8 +828,10 @@ const CodingRound = () => {
     const initialProblem = problemsRef.current[currentIndexRef.current];
     if (!initialProblem || !activeId || submitLockRef.current) return;
 
+    let targetProblemId = initialProblem.id;
     setError('');
     setRetryFinalSubmitAuto(null);
+    setSubmissionErrorsByProblem((prev) => ({ ...prev, [targetProblemId]: null }));
     setConsoleTab('submission');
     setIsSubmittingQuestion(true);
     try {
@@ -811,6 +842,9 @@ const CodingRound = () => {
       }
 
       const problem = problemsRef.current[currentIndexRef.current];
+      if (!problem) return;
+      targetProblemId = problem.id;
+      setSubmissionErrorsByProblem((prev) => ({ ...prev, [targetProblemId]: null }));
       const lang =
         (problem && selectedLangByProbRef.current[problem.id]) ||
         defaultLanguageRef.current ||
@@ -831,11 +865,19 @@ const CodingRound = () => {
           source_code: code,
         },
       });
+      if (attemptIdRef.current !== activeId || stageRef.current !== 'active') return;
       setQuestionSubmissions((prev) => ({
         ...prev,
         [problem.id]: { ...res, submitted_code: code },
       }));
+      setSubmissionErrorsByProblem((prev) => ({ ...prev, [problem.id]: null }));
     } catch (err) {
+      if (attemptIdRef.current === activeId && stageRef.current === 'active' && err.status !== 409) {
+        setSubmissionErrorsByProblem((prev) => ({
+          ...prev,
+          [targetProblemId]: { status: err.status, message: err.message },
+        }));
+      }
       await handleConflictRefresh(err);
     } finally {
       setIsSubmittingQuestion(false);
@@ -1010,8 +1052,11 @@ const CodingRound = () => {
     setHintsOpen(false);
     setHintErrorByProblem({});
     setSampleRunsByProblem({});
+    setSampleErrorsByProblem({});
     setCustomInputByProblem({});
     setCustomRunsByProblem({});
+    setCustomErrorsByProblem({});
+    setSubmissionErrorsByProblem({});
     setConsoleTab('samples');
     setSaveState('idle');
     setResumableAttemptId(null);
@@ -1093,12 +1138,15 @@ const CodingRound = () => {
         consoleTab={consoleTab}
         onConsoleTabChange={setConsoleTab}
         sampleRunsByProblem={sampleRunsByProblem}
+        sampleErrorsByProblem={sampleErrorsByProblem}
         customInput={(currentProblem && customInputByProblem[currentProblem.id]) || ''}
         onCustomInputChange={(val) => {
           if (!currentProblem) return;
           setCustomInputByProblem((prev) => ({ ...prev, [currentProblem.id]: val }));
         }}
         customRunResult={(currentProblem && customRunsByProblem[currentProblem.id]) || null}
+        customError={(currentProblem && customErrorsByProblem[currentProblem.id]) || null}
+        submissionError={(currentProblem && submissionErrorsByProblem[currentProblem.id]) || null}
         onRunSamples={handleRunSamples}
         onRunCustom={handleRunCustom}
         onSubmitQuestion={handleSubmitQuestion}

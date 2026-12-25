@@ -1,4 +1,6 @@
-"""Sandboxed remote code execution provider backed by official public Judge0 CE.
+"""Sandboxed remote code execution provider backed by a Judge0-compatible API.
+
+Default endpoint: OnlineCompiler.io (https://api.onlinecompiler.io/api/judge0).
 
 Security invariants:
 - NEVER executes submitted student code inside the FastAPI process or on the host OS.
@@ -9,19 +11,56 @@ Security invariants:
 from __future__ import annotations
 
 import base64
+import html
 import os
 import random
+import re
+import threading
 import time
 from typing import Any, Optional
+from urllib.parse import urlparse
 
 import httpx
 
-DEFAULT_JUDGE0_URL = "https://ce.judge0.com"
+DEFAULT_JUDGE0_URL = "https://api.onlinecompiler.io/api/judge0"
+DEFAULT_MAX_CONCURRENT_EXECUTIONS = 3
 MAX_SOURCE_CODE_BYTES = 65536
 MAX_STDIN_BYTES = 262144
 DEFAULT_CPU_TIME_LIMIT = 2.0
 DEFAULT_WALL_TIME_LIMIT = 5.0
 DEFAULT_MEMORY_LIMIT_KB = 262144  # 256 MB
+
+_HTML_MARKER_RE = re.compile(
+    r"<!doctype\s+html|<html\b|<head\b|<body\b|<title\b|<script\b|<style\b|<div\b|<p\b|<h[1-6]\b|<br\b|</[a-z]+>",
+    re.IGNORECASE,
+)
+_HTML_TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _is_onlinecompiler_url(base_url: str) -> bool:
+    """Return True when the Judge0 endpoint targets onlinecompiler.io."""
+    host = (urlparse(str(base_url or "").strip()).hostname or "").lower().rstrip(".")
+    return host == "onlinecompiler.io" or host.endswith(".onlinecompiler.io")
+
+
+def _clean_upstream_error_text(raw_text: Any, *, max_len: int = 240) -> str:
+    """Strip raw HTML error pages (e.g. Cloudflare/proxy 502) into concise plain text."""
+    text = str(raw_text or "").strip()
+    if not text:
+        return ""
+    if _HTML_MARKER_RE.search(text):
+        title_match = _HTML_TITLE_RE.search(text)
+        if title_match:
+            title_text = html.unescape(_HTML_TAG_RE.sub(" ", title_match.group(1)))
+            title_text = " ".join(title_text.split()).strip()
+            if title_text:
+                return title_text[:max_len]
+        return ""
+    collapsed = " ".join(text.split())
+    if len(collapsed) > max_len:
+        return collapsed[: max_len - 3].rstrip() + "..."
+    return collapsed
 
 _JUDGE0_RESULT_FIELDS = (
     "token,stdout,stderr,compile_output,message,time,memory,status,exit_code,exit_signal"
@@ -30,8 +69,8 @@ _JUDGE0_RESULT_FIELDS = (
 # Official Judge0 CE modern language runtimes (configurable via JUDGE0_LANG_ID_<LANG>)
 LANGUAGE_SPECS: dict[str, dict[str, Any]] = {
     "python": {
-        "id": 100,
-        "name": "Python (3.12.5)",
+        "id": 113,
+        "name": "Python (3.14)",
         "env_var": "JUDGE0_LANG_ID_PYTHON",
         "compiler_options": None,
         "compatible_prefixes": (
@@ -52,7 +91,10 @@ LANGUAGE_SPECS: dict[str, dict[str, Any]] = {
             "java (jdk 18",
             "java (jdk 19",
             "java (jdk 2",
-            "java (openjdk",
+            "java (openjdk 17",
+            "java (openjdk 18",
+            "java (openjdk 19",
+            "java (openjdk 2",
         ),
     },
     "cpp": {
@@ -72,6 +114,7 @@ LANGUAGE_SPECS: dict[str, dict[str, Any]] = {
         "env_var": "JUDGE0_LANG_ID_JAVASCRIPT",
         "compiler_options": None,
         "compatible_prefixes": (
+            "javascript (node.js 24",
             "javascript (node.js 22",
             "javascript (node.js 20",
             "javascript (node.js 18",
@@ -250,7 +293,8 @@ def normalize_judge0_result(
     token = str(payload.get("token") or "")
 
     if status_id == 13:
-        detail = f"Judge0 reported an internal execution error{f': {message}' if message else '.'}"
+        clean_msg = _clean_upstream_error_text(message)
+        detail = f"Judge0 reported an internal execution error{f': {clean_msg}' if clean_msg else '.'}"
         raise SandboxUnavailableError(detail)
 
     if status_id == 3:
@@ -340,12 +384,13 @@ def sanitize_test_case_outcome(
 
 
 class Judge0Provider:
-    """HTTP client adapter for official public Judge0 CE (https://ce.judge0.com)."""
+    """HTTP client adapter for Judge0-compatible APIs (default: OnlineCompiler.io)."""
 
     def __init__(
         self,
         base_url: Optional[str] = None,
         *,
+        api_key: Optional[str] = None,
         http_client: Optional[httpx.Client] = None,
         request_timeout: float = 10.0,
         poll_timeout_seconds: float = 25.0,
@@ -353,10 +398,14 @@ class Judge0Provider:
         max_retries: int = 2,
         retry_base_delay: float = 0.6,
         verify_languages_on_use: bool = True,
+        max_concurrent_executions: int = DEFAULT_MAX_CONCURRENT_EXECUTIONS,
     ):
-        env_url = (os.getenv("JUDGE0_API_URL") or "").strip()
-        resolved_url = (base_url or env_url or DEFAULT_JUDGE0_URL).rstrip("/")
+        env_base_url = (os.getenv("JUDGE0_BASE_URL") or "").strip()
+        env_legacy_url = (os.getenv("JUDGE0_API_URL") or "").strip()
+        resolved_url = (base_url or env_base_url or env_legacy_url or DEFAULT_JUDGE0_URL).rstrip("/")
         self.base_url = resolved_url
+        env_api_key = (os.getenv("JUDGE0_API_KEY") or "").strip()
+        self.api_key = (api_key if api_key is not None else env_api_key).strip()
         self._owns_client = http_client is None
         self._client = http_client or httpx.Client(timeout=request_timeout)
         self.poll_timeout_seconds = float(poll_timeout_seconds)
@@ -364,7 +413,29 @@ class Judge0Provider:
         self.max_retries = max(0, int(max_retries))
         self.retry_base_delay = float(retry_base_delay)
         self.verify_languages_on_use = bool(verify_languages_on_use)
+        # OnlineCompiler.io free tier allows max 4 simultaneous runs; cap at <= 3 by default.
+        self.max_concurrent_executions = max(
+            1, min(DEFAULT_MAX_CONCURRENT_EXECUTIONS, int(max_concurrent_executions))
+        )
+        self._execution_semaphore = threading.BoundedSemaphore(self.max_concurrent_executions)
         self._verified_languages: Optional[dict[str, dict[str, Any]]] = None
+
+    def _auth_headers(self) -> Optional[dict[str, str]]:
+        if self.api_key:
+            return {"X-Auth-Token": self.api_key}
+        return None
+
+    def _scrub_and_clean_error(self, raw_text: Any) -> str:
+        cleaned = _clean_upstream_error_text(raw_text)
+        if cleaned and self.api_key and len(self.api_key) >= 6:
+            cleaned = cleaned.replace(self.api_key, "[redacted]")
+        return cleaned
+
+    def _extract_error_message(self, response: httpx.Response, parsed: Optional[dict[str, Any]]) -> str:
+        raw = (parsed or {}).get("error") or (parsed or {}).get("message")
+        if raw is None or not str(raw).strip():
+            raw = (response.text or "")[:8192]
+        return self._scrub_and_clean_error(raw)
 
     def close(self) -> None:
         if self._owns_client:
@@ -393,21 +464,35 @@ class Judge0Provider:
 
     def _fetch_languages_catalog(self) -> list[dict[str, Any]]:
         try:
-            response = self._client.get(f"{self.base_url}/languages")
+            response = self._client.get(
+                f"{self.base_url}/languages",
+                headers=self._auth_headers(),
+            )
         except httpx.TimeoutException as exc:
             raise SandboxUnavailableError(
-                f"Timed out contacting Judge0 languages endpoint: {exc}"
+                f"Timed out contacting Judge0 languages endpoint: {self._scrub_and_clean_error(exc)}"
             ) from exc
         except httpx.RequestError as exc:
             raise SandboxUnavailableError(
-                f"Could not reach Judge0 languages endpoint: {exc}"
+                f"Could not reach Judge0 languages endpoint: {self._scrub_and_clean_error(exc)}"
             ) from exc
 
         if response.status_code == 429:
-            raise SandboxRateLimitError("Judge0 /languages rate limit exceeded.")
+            err_msg = self._extract_error_message(response, None)
+            raise SandboxRateLimitError(
+                f"Judge0 /languages rate limit exceeded{f': {err_msg}' if err_msg else '.'}"
+            )
         if response.status_code >= 400:
+            parsed: Optional[dict[str, Any]] = None
+            try:
+                raw_json = response.json()
+                if isinstance(raw_json, dict):
+                    parsed = raw_json
+            except ValueError:
+                parsed = None
+            err_msg = self._extract_error_message(response, parsed)
             raise SandboxUnavailableError(
-                f"Judge0 GET /languages returned HTTP {response.status_code}."
+                f"Judge0 GET /languages returned HTTP {response.status_code}{f': {err_msg}' if err_msg else '.'}"
             )
         try:
             items = response.json()
@@ -476,37 +561,43 @@ class Judge0Provider:
 
         for attempt in range(self.max_retries + 1):
             try:
-                response = self._client.request(method, url, params=params, json=json_body)
+                response = self._client.request(
+                    method,
+                    url,
+                    params=params,
+                    json=json_body,
+                    headers=self._auth_headers(),
+                )
             except httpx.TimeoutException as exc:
                 last_error = SandboxUnavailableError(
-                    f"Request to Judge0 timed out: {exc}"
+                    f"Request to Judge0 timed out: {self._scrub_and_clean_error(exc)}"
                 )
             except httpx.RequestError as exc:
                 last_error = SandboxUnavailableError(
-                    f"Network error while contacting Judge0 CE: {exc}"
+                    f"Network error while contacting Judge0: {self._scrub_and_clean_error(exc)}"
                 )
             else:
                 status_code = response.status_code
-                body_text = ""
                 parsed: Optional[dict[str, Any]] = None
                 try:
                     raw_json = response.json()
                     if isinstance(raw_json, dict):
                         parsed = raw_json
                 except ValueError:
-                    body_text = (response.text or "")[:200]
+                    parsed = None
 
                 if status_code < 400:
                     if parsed is None:
+                        cleaned_body = self._scrub_and_clean_error((response.text or "")[:8192])
                         raise SandboxUnavailableError(
-                            f"Judge0 returned invalid JSON payload: {body_text}"
+                            f"Judge0 returned invalid JSON payload{f': {cleaned_body}' if cleaned_body else '.'}"
                         )
                     return parsed
 
-                err_msg = str((parsed or {}).get("error") or (parsed or {}).get("message") or body_text).strip()
+                err_msg = self._extract_error_message(response, parsed)
                 if status_code == 429:
                     last_error = SandboxRateLimitError(
-                        f"Judge0 public API rate limit reached{f': {err_msg}' if err_msg else '.'}"
+                        f"Judge0 API rate limit reached{f': {err_msg}' if err_msg else '.'}"
                     )
                 elif status_code == 503 or "queue is full" in err_msg.lower():
                     last_error = SandboxOverloadError(
@@ -522,7 +613,7 @@ class Judge0Provider:
                     )
                 else:
                     last_error = SandboxUnavailableError(
-                        f"Judge0 returned unexpected HTTP {status_code}."
+                        f"Judge0 returned unexpected HTTP {status_code}{f': {err_msg}' if err_msg else '.'}"
                     )
 
             if attempt < self.max_retries and self.retry_base_delay > 0:
@@ -575,7 +666,7 @@ class Judge0Provider:
             "wall_time_limit": float(wall_time_limit),
             "memory_limit": int(memory_limit_kb),
         }
-        if compiler_options:
+        if compiler_options and not _is_onlinecompiler_url(self.base_url):
             body["compiler_options"] = compiler_options
         if expected_output is not None:
             body["expected_output"] = _b64_encode(expected_output)
@@ -648,20 +739,21 @@ class Judge0Provider:
         memory_limit_kb: int = DEFAULT_MEMORY_LIMIT_KB,
     ) -> dict[str, Any]:
         """Submit code asynchronously and poll until a final deterministic verdict is returned."""
-        token = self.create_submission(
-            source_code,
-            language,
-            stdin,
-            expected_output=expected_output,
-            cpu_time_limit=cpu_time_limit,
-            wall_time_limit=wall_time_limit,
-            memory_limit_kb=memory_limit_kb,
-        )
-        return self.poll_submission(
-            token,
-            expected_output=expected_output,
-            memory_limit_kb=memory_limit_kb,
-        )
+        with self._execution_semaphore:
+            token = self.create_submission(
+                source_code,
+                language,
+                stdin,
+                expected_output=expected_output,
+                cpu_time_limit=cpu_time_limit,
+                wall_time_limit=wall_time_limit,
+                memory_limit_kb=memory_limit_kb,
+            )
+            return self.poll_submission(
+                token,
+                expected_output=expected_output,
+                memory_limit_kb=memory_limit_kb,
+            )
 
     def evaluate_test_cases(
         self,
