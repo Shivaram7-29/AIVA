@@ -1,0 +1,1382 @@
+[
+  {
+    "id": "va_easy_01",
+    "section": "Verbal Ability",
+    "difficulty": "Easy",
+    "topic": "Synonyms",
+    "question": "Choose the word that is closest in meaning to \"abundant\".",
+    "options": {
+      "A": "scarce",
+      "B": "plentiful",
+      "C": "fragile",
+      "D": "brief"
+    },
+    "correct": "B",
+    "explanation": "\"Abundant\" means existing in large quantities, which matches \"plentiful\"."
+  },
+  {
+    "id": "va_easy_02",
+    "section": "Verbal Ability",
+    "difficulty": "Easy",
+    "topic": "Antonyms",
+    "question": "Choose the word that is opposite in meaning to \"reluctant\".",
+    "options": {
+      "A": "hesitant",
+      "B": "eager",
+      "C": "cautious",
+      "D": "weary"
+    },
+    "correct": "B",
+    "explanation": "\"Reluctant\" means unwilling or hesitant; its antonym is \"eager\"."
+  },
+  {
+    "id": "va_easy_03",
+    "section": "Verbal Ability",
+    "difficulty": "Easy",
+    "topic": "Synonyms",
+    "question": "Select the synonym of \"concise\".",
+    "options": {
+      "A": "lengthy",
+      "B": "brief",
+      "C": "vague",
+      "D": "noisy"
+    },
+    "correct": "B",
+    "explanation": "\"Concise\" means giving much information in few words, so \"brief\" is correct."
+  },
+  {
+    "id": "va_easy_04",
+    "section": "Verbal Ability",
+    "difficulty": "Easy",
+    "topic": "Antonyms",
+    "question": "Select the antonym of \"generous\".",
+    "options": {
+      "A": "kind",
+      "B": "selfish",
+      "C": "polite",
+      "D": "brave"
+    },
+    "correct": "B",
+    "explanation": "\"Generous\" means willing to give freely; the opposite is \"selfish\"."
+  },
+  {
+    "id": "va_easy_05",
+    "section": "Verbal Ability",
+    "difficulty": "Easy",
+    "topic": "Synonyms",
+    "question": "Choose the synonym of \"transparent\".",
+    "options": {
+      "A": "opaque",
+      "B": "clear",
+      "C": "hidden",
+      "D": "narrow"
+    },
+    "correct": "B",
+    "explanation": "\"Transparent\" means allowing light or meaning through without obstruction, matching \"clear\"."
+  },
+  {
+    "id": "va_easy_06",
+    "section": "Verbal Ability",
+    "difficulty": "Easy",
+    "topic": "Antonyms",
+    "question": "Choose the opposite of \"expand\".",
+    "options": {
+      "A": "grow",
+      "B": "shrink",
+      "C": "extend",
+      "D": "build"
+    },
+    "correct": "B",
+    "explanation": "\"Expand\" means to become larger; its opposite is \"shrink\"."
+  },
+  {
+    "id": "va_easy_07",
+    "section": "Verbal Ability",
+    "difficulty": "Easy",
+    "topic": "Prepositions",
+    "question": "Fill in the blank: \"She is proficient ___ Python programming.\"",
+    "options": {
+      "A": "for",
+      "B": "in",
+      "C": "on",
+      "D": "with"
+    },
+    "correct": "B",
+    "explanation": "The standard adjective-preposition collocation is \"proficient in\" a skill or language."
+  },
+  {
+    "id": "va_easy_08",
+    "section": "Verbal Ability",
+    "difficulty": "Easy",
+    "topic": "Prepositions",
+    "question": "Fill in the blank: \"The meeting has been postponed ___ Monday.\"",
+    "options": {
+      "A": "until",
+      "B": "among",
+      "C": "between",
+      "D": "across"
+    },
+    "correct": "A",
+    "explanation": "\"Postponed until\" indicates the later date when an event will take place."
+  },
+  {
+    "id": "va_easy_09",
+    "section": "Verbal Ability",
+    "difficulty": "Easy",
+    "topic": "Articles",
+    "question": "Fill in the blank: \"Ravi plans to pursue ___ MBA next year.\"",
+    "options": {
+      "A": "a",
+      "B": "an",
+      "C": "the",
+      "D": "no article"
+    },
+    "correct": "B",
+    "explanation": "\"MBA\" starts with a vowel sound (/em/), so the indefinite article \"an\" is required."
+  },
+  {
+    "id": "va_easy_10",
+    "section": "Verbal Ability",
+    "difficulty": "Easy",
+    "topic": "Articles",
+    "question": "Fill in the blank: \"It takes ___ hour to walk to the railway station.\"",
+    "options": {
+      "A": "a",
+      "B": "an",
+      "C": "the",
+      "D": "no article"
+    },
+    "correct": "B",
+    "explanation": "The \"h\" in \"hour\" is silent, so it begins with a vowel sound and takes \"an\"."
+  },
+  {
+    "id": "va_easy_11",
+    "section": "Verbal Ability",
+    "difficulty": "Easy",
+    "topic": "Basic Tense",
+    "question": "Fill in the blank: \"By tomorrow evening, we ___ the software update.\"",
+    "options": {
+      "A": "complete",
+      "B": "will have completed",
+      "C": "completed",
+      "D": "were completing"
+    },
+    "correct": "B",
+    "explanation": "A deadline introduced by \"by tomorrow evening\" requires the future perfect tense: \"will have completed\"."
+  },
+  {
+    "id": "va_easy_12",
+    "section": "Verbal Ability",
+    "difficulty": "Easy",
+    "topic": "Basic Tense",
+    "question": "Fill in the blank: \"The train ___ the platform ten minutes ago.\"",
+    "options": {
+      "A": "left",
+      "B": "has left",
+      "C": "leaves",
+      "D": "will leave"
+    },
+    "correct": "A",
+    "explanation": "A finished time marker like \"ten minutes ago\" requires the simple past tense: \"left\"."
+  },
+  {
+    "id": "va_easy_13",
+    "section": "Verbal Ability",
+    "difficulty": "Easy",
+    "topic": "Spelling",
+    "question": "Choose the correctly spelled word.",
+    "options": {
+      "A": "accomodate",
+      "B": "accommodate",
+      "C": "acommodate",
+      "D": "accomodete"
+    },
+    "correct": "B",
+    "explanation": "\"Accommodate\" contains double \"c\" and double \"m\"."
+  },
+  {
+    "id": "va_easy_14",
+    "section": "Verbal Ability",
+    "difficulty": "Easy",
+    "topic": "Spelling",
+    "question": "Identify the word with the correct spelling.",
+    "options": {
+      "A": "seperate",
+      "B": "separate",
+      "C": "separete",
+      "D": "seperat"
+    },
+    "correct": "B",
+    "explanation": "The correct spelling is \"separate\" (with \"a\" after \"p\")."
+  },
+  {
+    "id": "va_easy_15",
+    "section": "Verbal Ability",
+    "difficulty": "Easy",
+    "topic": "Spelling",
+    "question": "Select the correctly spelled word.",
+    "options": {
+      "A": "recieve",
+      "B": "receive",
+      "C": "receve",
+      "D": "receiv"
+    },
+    "correct": "B",
+    "explanation": "Following \"i before e except after c\", the correct spelling is \"receive\"."
+  },
+  {
+    "id": "va_easy_16",
+    "section": "Verbal Ability",
+    "difficulty": "Easy",
+    "topic": "Idioms",
+    "question": "What does the idiom \"break the ice\" mean?",
+    "options": {
+      "A": "Cancel a scheduled event",
+      "B": "Start a conversation in a tense or shy setting",
+      "C": "Win an argument decisively",
+      "D": "Travel to a cold climate"
+    },
+    "correct": "B",
+    "explanation": "\"Break the ice\" means easing awkwardness by starting friendly conversation."
+  },
+  {
+    "id": "va_easy_17",
+    "section": "Verbal Ability",
+    "difficulty": "Easy",
+    "topic": "Idioms",
+    "question": "What does the idiom \"once in a blue moon\" mean?",
+    "options": {
+      "A": "Every single night",
+      "B": "Very rarely",
+      "C": "Without any warning",
+      "D": "Twice a week"
+    },
+    "correct": "B",
+    "explanation": "\"Once in a blue moon\" refers to something that happens very rarely."
+  },
+  {
+    "id": "va_easy_18",
+    "section": "Verbal Ability",
+    "difficulty": "Easy",
+    "topic": "Prepositions",
+    "question": "Fill in the blank: \"The manager insisted ___ reviewing the report personally.\"",
+    "options": {
+      "A": "to",
+      "B": "on",
+      "C": "for",
+      "D": "at"
+    },
+    "correct": "B",
+    "explanation": "The verb \"insist\" pairs with \"on\" before a gerund (\"insisted on reviewing\")."
+  },
+  {
+    "id": "va_med_01",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Contextual Vocabulary",
+    "question": "Choose the best word to fill the blank: \"Her ___ note-taking during the client call ensured that not a single requirement was missed.\"",
+    "options": {
+      "A": "haphazard",
+      "B": "meticulous",
+      "C": "apathetic",
+      "D": "fleeting"
+    },
+    "correct": "B",
+    "explanation": "\"Meticulous\" means showing great attention to detail, which fits ensuring no requirement was missed."
+  },
+  {
+    "id": "va_med_02",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Contextual Vocabulary",
+    "question": "Choose the best word to fill the blank: \"Although the prototype looked promising, engineers remained ___ until stress tests were completed.\"",
+    "options": {
+      "A": "complacent",
+      "B": "skeptical",
+      "C": "jubilant",
+      "D": "reckless"
+    },
+    "correct": "B",
+    "explanation": "The contrast word \"Although\" signals doubt or caution until verified, which matches \"skeptical\"."
+  },
+  {
+    "id": "va_med_03",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Contextual Vocabulary",
+    "question": "Select the most appropriate word: \"To ___ the sudden drop in website traffic, the marketing team launched a referral campaign.\"",
+    "options": {
+      "A": "aggravate",
+      "B": "mitigate",
+      "C": "prolong",
+      "D": "conceal"
+    },
+    "correct": "B",
+    "explanation": "\"Mitigate\" means to reduce the severity of an adverse event, matching the goal of the campaign."
+  },
+  {
+    "id": "va_med_04",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Contextual Vocabulary",
+    "question": "Select the best word: \"The CEO's ___ speech avoided blaming any department and focused solely on practical next steps.\"",
+    "options": {
+      "A": "vindictive",
+      "B": "pragmatic",
+      "C": "erratic",
+      "D": "pompous"
+    },
+    "correct": "B",
+    "explanation": "\"Pragmatic\" means practical and results-focused, directly matching the rest of the sentence."
+  },
+  {
+    "id": "va_med_05",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Contextual Vocabulary",
+    "question": "Choose the best word: \"Because the witness gave ___ accounts of the evening, the investigators requested CCTV footage.\"",
+    "options": {
+      "A": "consistent",
+      "B": "contradictory",
+      "C": "eloquent",
+      "D": "candid"
+    },
+    "correct": "B",
+    "explanation": "Requesting independent footage implies the witness accounts conflicted, so \"contradictory\" fits."
+  },
+  {
+    "id": "va_med_06",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Subject-Verb Agreement",
+    "question": "Choose the sentence with correct subject-verb agreement.",
+    "options": {
+      "A": "The list of shortlisted candidates are displayed on the notice board.",
+      "B": "The list of shortlisted candidates is displayed on the notice board.",
+      "C": "Each of the shortlisted candidates have been informed by email.",
+      "D": "Neither of the shortlisted candidates were present today."
+    },
+    "correct": "B",
+    "explanation": "The singular head noun \"list\" governs the verb, so \"is displayed\" is correct; \"each\" and \"neither\" also require singular verbs."
+  },
+  {
+    "id": "va_med_07",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Subject-Verb Agreement",
+    "question": "Fill in the blank: \"The manager, along with two senior analysts, ___ attending the conference in Bengaluru.\"",
+    "options": {
+      "A": "are",
+      "B": "were",
+      "C": "is",
+      "D": "have been"
+    },
+    "correct": "C",
+    "explanation": "Phrases introduced by \"along with\" do not change the number of the singular subject \"The manager\", so \"is\" is correct."
+  },
+  {
+    "id": "va_med_08",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Subject-Verb Agreement",
+    "question": "Choose the grammatically correct sentence.",
+    "options": {
+      "A": "Neither the supervisor nor the technicians was aware of the outage.",
+      "B": "Neither the supervisor nor the technicians were aware of the outage.",
+      "C": "Either the technicians or the supervisor were responsible for logging it.",
+      "D": "A bouquet of fresh lilies were placed on the reception desk."
+    },
+    "correct": "B",
+    "explanation": "With \"neither...nor\", the verb agrees with the nearer subject (\"technicians\"), requiring the plural verb \"were\"."
+  },
+  {
+    "id": "va_med_09",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Subject-Verb Agreement",
+    "question": "Fill in the blank: \"The number of applicants for the fellowship ___ doubled since last year.\"",
+    "options": {
+      "A": "have",
+      "B": "has",
+      "C": "are",
+      "D": "were"
+    },
+    "correct": "B",
+    "explanation": "\"The number of\" is treated as a singular unit and takes the singular verb \"has\"."
+  },
+  {
+    "id": "va_med_10",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Subject-Verb Agreement",
+    "question": "Fill in the blank: \"A number of students ___ expressed interest in the robotics workshop.\"",
+    "options": {
+      "A": "has",
+      "B": "have",
+      "C": "is",
+      "D": "was"
+    },
+    "correct": "B",
+    "explanation": "\"A number of\" means \"several\" and takes a plural verb (\"have\")."
+  },
+  {
+    "id": "va_med_11",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Subject-Verb Agreement",
+    "question": "Choose the correct option: \"The committee ___ divided in their opinions regarding the revised budget.\"",
+    "options": {
+      "A": "is",
+      "B": "was",
+      "C": "are",
+      "D": "has"
+    },
+    "correct": "C",
+    "explanation": "When members of a collective noun act individually (\"in their opinions\"), the plural verb \"are\" is used."
+  },
+  {
+    "id": "va_med_12",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Active-Passive Voice",
+    "question": "Convert into passive voice: \"The security team will audit the server logs tonight.\"",
+    "options": {
+      "A": "The server logs will be audited by the security team tonight.",
+      "B": "The server logs are audited by the security team tonight.",
+      "C": "The server logs were being audited by the security team tonight.",
+      "D": "The server logs will have been audited by the security team tonight."
+    },
+    "correct": "A",
+    "explanation": "Simple future active (\"will audit\") becomes simple future passive (\"will be audited\")."
+  },
+  {
+    "id": "va_med_13",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Active-Passive Voice",
+    "question": "Convert into passive voice: \"Engineers are testing the new braking module on the track.\"",
+    "options": {
+      "A": "The new braking module was tested on the track by engineers.",
+      "B": "The new braking module is being tested on the track by engineers.",
+      "C": "The new braking module has been tested on the track by engineers.",
+      "D": "The new braking module will be tested on the track by engineers."
+    },
+    "correct": "B",
+    "explanation": "Present continuous active (\"are testing\") converts to \"is being tested\" in passive voice."
+  },
+  {
+    "id": "va_med_14",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Active-Passive Voice",
+    "question": "Convert into active voice: \"The final invoice had already been approved by the director.\"",
+    "options": {
+      "A": "The director already approves the final invoice.",
+      "B": "The director had already approved the final invoice.",
+      "C": "The director was already approving the final invoice.",
+      "D": "The director has already approved the final invoice."
+    },
+    "correct": "B",
+    "explanation": "Past perfect passive (\"had already been approved\") converts to past perfect active (\"had already approved\")."
+  },
+  {
+    "id": "va_med_15",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Direct-Indirect Speech",
+    "question": "Convert into indirect speech: \"Meera said, 'I completed the database migration yesterday.'\"",
+    "options": {
+      "A": "Meera said that she completed the database migration yesterday.",
+      "B": "Meera said that she had completed the database migration the previous day.",
+      "C": "Meera said that she completes the database migration the previous day.",
+      "D": "Meera said that she will complete the database migration the next day."
+    },
+    "correct": "B",
+    "explanation": "Simple past shifts to past perfect (\"had completed\"), and \"yesterday\" shifts to \"the previous day\"."
+  },
+  {
+    "id": "va_med_16",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Direct-Indirect Speech",
+    "question": "Convert into indirect speech: \"The instructor asked Rohit, 'Have you submitted your lab report?'\"",
+    "options": {
+      "A": "The instructor asked Rohit whether he had submitted his lab report.",
+      "B": "The instructor asked Rohit that he submitted his lab report.",
+      "C": "The instructor asked Rohit whether has he submitted his lab report.",
+      "D": "The instructor told Rohit whether he will submit his lab report."
+    },
+    "correct": "A",
+    "explanation": "Yes/no questions use \"if/whether\" with statement word order and backshift \"have submitted\" to \"had submitted\"."
+  },
+  {
+    "id": "va_med_17",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Direct-Indirect Speech",
+    "question": "Convert into indirect speech: \"The doctor advised him, 'Take this medicine twice a day.'\"",
+    "options": {
+      "A": "The doctor advised him to take that medicine twice a day.",
+      "B": "The doctor advised him that take this medicine twice a day.",
+      "C": "The doctor advised him taking that medicine twice a day.",
+      "D": "The doctor asked him if he took this medicine twice a day."
+    },
+    "correct": "A",
+    "explanation": "Imperative advice takes the infinitive form (\"to take\") and changes \"this\" to \"that\"."
+  },
+  {
+    "id": "va_med_18",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Error Spotting",
+    "question": "Identify the part containing a grammatical error: \"(A) Hardly had the speaker / (B) finished his remarks / (C) than the audience erupted / (D) into loud applause.\"",
+    "options": {
+      "A": "Hardly had the speaker",
+      "B": "finished his remarks",
+      "C": "than the audience erupted",
+      "D": "into loud applause"
+    },
+    "correct": "C",
+    "explanation": "The correlative pair is \"hardly...when\" (not \"hardly...than\"), so part C is erroneous."
+  },
+  {
+    "id": "va_med_19",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Error Spotting",
+    "question": "Identify the part containing a grammatical error: \"(A) Neither of the two interns / (B) have submitted / (C) the final draft / (D) before the noon deadline.\"",
+    "options": {
+      "A": "Neither of the two interns",
+      "B": "have submitted",
+      "C": "the final draft",
+      "D": "before the noon deadline"
+    },
+    "correct": "B",
+    "explanation": "The singular subject \"Neither\" requires the singular verb \"has submitted\", not \"have submitted\"."
+  },
+  {
+    "id": "va_med_20",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Error Spotting",
+    "question": "Identify the part containing a grammatical error: \"(A) Unless you do not verify / (B) the checksum first, / (C) the installer may fail / (D) during extraction.\"",
+    "options": {
+      "A": "Unless you do not verify",
+      "B": "the checksum first,",
+      "C": "the installer may fail",
+      "D": "during extraction"
+    },
+    "correct": "A",
+    "explanation": "\"Unless\" already carries negative meaning, so \"do not\" creates a double negative; it should be \"Unless you verify\"."
+  },
+  {
+    "id": "va_med_21",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Error Spotting",
+    "question": "Identify the part containing a grammatical error: \"(A) Despite of the heavy traffic, / (B) the delivery van reached / (C) the warehouse ahead / (D) of schedule.\"",
+    "options": {
+      "A": "Despite of the heavy traffic,",
+      "B": "the delivery van reached",
+      "C": "the warehouse ahead",
+      "D": "of schedule"
+    },
+    "correct": "A",
+    "explanation": "\"Despite\" is never followed by \"of\" (use either \"Despite the heavy traffic\" or \"In spite of the heavy traffic\")."
+  },
+  {
+    "id": "va_med_22",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Error Spotting",
+    "question": "Identify the part containing a grammatical error: \"(A) One of the most effective ways / (B) to reduce latency / (C) are to cache frequently / (D) requested responses.\"",
+    "options": {
+      "A": "One of the most effective ways",
+      "B": "to reduce latency",
+      "C": "are to cache frequently",
+      "D": "requested responses"
+    },
+    "correct": "C",
+    "explanation": "The subject is singular \"One\", so the verb in part C must be \"is\" rather than \"are\"."
+  },
+  {
+    "id": "va_med_23",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Error Spotting",
+    "question": "Identify the part containing a grammatical error: \"(A) She prefers reading / (B) printed reference manuals / (C) than scrolling through / (D) long PDF files.\"",
+    "options": {
+      "A": "She prefers reading",
+      "B": "printed reference manuals",
+      "C": "than scrolling through",
+      "D": "long PDF files"
+    },
+    "correct": "C",
+    "explanation": "The verb \"prefer\" pairs with \"to\" (\"prefers reading... to scrolling\"), not \"than\"."
+  },
+  {
+    "id": "va_med_24",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Para-jumbles",
+    "question": "Arrange the sentences into a coherent paragraph:\nP. However, once installed, they drastically reduce monthly electricity bills.\nQ. Many homeowners initially hesitate to adopt rooftop solar panels.\nR. Over five to seven years, those savings typically recover the full investment.\nS. This hesitation usually stems from the high upfront installation cost.",
+    "options": {
+      "A": "Q-S-P-R",
+      "B": "P-R-Q-S",
+      "C": "Q-P-S-R",
+      "D": "S-Q-P-R"
+    },
+    "correct": "A",
+    "explanation": "Q introduces hesitation, S explains \"this hesitation\", P pivots to the benefit with \"However\", and R refers back to \"those savings\"."
+  },
+  {
+    "id": "va_med_25",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Para-jumbles",
+    "question": "Arrange the sentences into a coherent paragraph:\nP. By testing the app with five real users first, they uncovered confusing labels.\nQ. A startup rushed to launch a redesigned checkout screen before the holiday sale.\nR. Consequently, cart abandonment fell noticeably during the actual sale week.\nS. Fixing those labels took only two days and simplified the payment flow.",
+    "options": {
+      "A": "Q-S-P-R",
+      "B": "Q-P-S-R",
+      "C": "P-Q-S-R",
+      "D": "Q-P-R-S"
+    },
+    "correct": "B",
+    "explanation": "Q sets up the launch, P describes testing that found labels, S fixes \"those labels\", and R states the final result (\"Consequently\")."
+  },
+  {
+    "id": "va_med_26",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Para-jumbles",
+    "question": "Arrange the sentences into a coherent paragraph:\nP. These quiet zones give employees uninterrupted blocks of time for deep work.\nQ. Open-plan offices were originally praised for encouraging spontaneous teamwork.\nR. To balance both needs, many modern firms add small soundproof booths.\nS. Yet constant background chatter soon began hurting concentration on complex tasks.",
+    "options": {
+      "A": "Q-S-R-P",
+      "B": "Q-R-S-P",
+      "C": "S-Q-R-P",
+      "D": "Q-S-P-R"
+    },
+    "correct": "A",
+    "explanation": "Q presents the original benefit, S introduces the drawback (\"Yet\"), R gives the solution (booths), and P explains how \"these quiet zones\" help."
+  },
+  {
+    "id": "va_med_27",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Para-jumbles",
+    "question": "Arrange the sentences into a coherent paragraph:\nP. First, they mapped every street intersection prone to heavy waterlogging.\nQ. After repeated monsoon floods, the city council decided to overhaul its drains.\nR. Early tests suggest the upgraded network clears rainfall twice as fast.\nS. Next, engineers widened the culverts along those high-risk intersections.",
+    "options": {
+      "A": "Q-P-S-R",
+      "B": "P-Q-S-R",
+      "C": "Q-S-P-R",
+      "D": "Q-P-R-S"
+    },
+    "correct": "A",
+    "explanation": "Q states the decision, P begins with \"First\", S continues with \"Next\" referencing \"those high-risk intersections\", and R reports early results."
+  },
+  {
+    "id": "va_med_28",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Para-jumbles",
+    "question": "Arrange the sentences into a coherent paragraph:\nP. When the archive digitized those fragile letters, historians could search them instantly.\nQ. For decades, crucial correspondence from the 1940s sat locked in humid basements.\nR. As a result, scholars uncovered overlooked trade agreements within months.\nS. Handling the brittle paper risked tearing priceless pages every time it was opened.",
+    "options": {
+      "A": "Q-S-P-R",
+      "B": "S-Q-P-R",
+      "C": "Q-P-S-R",
+      "D": "P-Q-S-R"
+    },
+    "correct": "A",
+    "explanation": "Q introduces the old letters, S describes the risk of handling them, P introduces digitizing \"those fragile letters\", and R gives the outcome."
+  },
+  {
+    "id": "va_med_29",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Para-jumbles",
+    "question": "Arrange the sentences into a coherent paragraph:\nP. Because each device learns only locally, raw personal data never leaves the phone.\nQ. Traditional machine-learning pipelines gather huge datasets on central servers.\nR. Federated learning flips that model by training directly on user devices.\nS. This design preserves user privacy while still improving shared predictions.",
+    "options": {
+      "A": "Q-R-P-S",
+      "B": "R-Q-P-S",
+      "C": "Q-P-R-S",
+      "D": "Q-R-S-P"
+    },
+    "correct": "A",
+    "explanation": "Q defines traditional pipelines, R contrasts with \"flips that model\", P explains the local learning mechanism, and S summarizes \"this design\"."
+  },
+  {
+    "id": "va_med_30",
+    "section": "Verbal Ability",
+    "difficulty": "Medium",
+    "topic": "Sentence Improvement",
+    "question": "Choose the best replacement for the bracketed phrase: \"No sooner [the train had arrived than] passengers rushed toward the doors.\"",
+    "options": {
+      "A": "had the train arrived than",
+      "B": "the train arrived when",
+      "C": "had the train arrived when",
+      "D": "the train had arrived when"
+    },
+    "correct": "A",
+    "explanation": "Opening a sentence with \"No sooner\" requires inversion (\"had the train arrived\") and pairs strictly with \"than\"."
+  },
+  {
+    "id": "va_hard_01",
+    "section": "Verbal Ability",
+    "difficulty": "Hard",
+    "topic": "Reading Comprehension - Inference",
+    "question": "Read the passage: \"Over the past decade, several mid-sized cities expanded bus lanes while keeping highway tolls unchanged. Ridership on express buses climbed steadily, yet peak-hour car volume declined only on corridors where employers also adopted staggered shift timings. Commuters surveyed cited predictability of arrival, rather than ticket price, as their primary reason for switching modes.\"\nWhich statement can be most reasonably inferred from the passage?",
+    "options": {
+      "A": "Lowering bus fares to zero would eliminate peak-hour car congestion across all corridors.",
+      "B": "Dedicated bus lanes alone may be insufficient to curb peak-hour car volume without complementary scheduling shifts.",
+      "C": "Increasing highway tolls is legally prohibited in mid-sized cities that expand transit lanes.",
+      "D": "Most commuters who switched to express buses had previously stopped working during peak hours."
+    },
+    "correct": "B",
+    "explanation": "The passage notes car volume declined only where bus lanes were paired with staggered shifts, supporting that conclusion without overclaiming fares or tolls."
+  },
+  {
+    "id": "va_hard_02",
+    "section": "Verbal Ability",
+    "difficulty": "Hard",
+    "topic": "Reading Comprehension - Tone",
+    "question": "Read the passage: \"Automated résumé screeners promise speed when thousands of applications arrive overnight. Still, efficiency should not be mistaken for fairness: models trained on historical hires quietly recycle past imbalances, filtering out capable candidates from unconventional paths. Organizations adopting such tools owe applicants regular audits rather than blind faith in opaque scores.\"\nWhich phrase best describes the author's tone?",
+    "options": {
+      "A": "Unconditionally enthusiastic",
+      "B": "Cautiously critical",
+      "C": "Indifferently detached",
+      "D": "Playfully sarcastic"
+    },
+    "correct": "B",
+    "explanation": "The author acknowledges speed as a benefit while warning against recycled bias and urging audits — a cautiously critical tone."
+  },
+  {
+    "id": "va_hard_03",
+    "section": "Verbal Ability",
+    "difficulty": "Hard",
+    "topic": "Critical Reasoning - Assumption",
+    "question": "Read the argument: \"A hospital replaced paper medication charts with bedside tablets and immediately reduced transcription errors by 40 percent. Therefore, deploying the same tablet system at regional clinics will cut overall medication errors at those clinics by 40 percent.\"\nWhich assumption is required for this conclusion to hold?",
+    "options": {
+      "A": "All nurses at regional clinics prefer reading text on backlit screens rather than on paper.",
+      "B": "Transcription errors make up a comparable share of medication errors and occur under similar workflows at regional clinics.",
+      "C": "The hospital's tablets were manufactured by a domestic supplier with a five-year warranty.",
+      "D": "Patients at regional clinics stay overnight for the same average duration as hospital inpatients."
+    },
+    "correct": "B",
+    "explanation": "Transferring a 40% reduction in transcription errors to a 40% drop in overall errors requires comparable error composition and workflow conditions."
+  },
+  {
+    "id": "va_hard_04",
+    "section": "Verbal Ability",
+    "difficulty": "Hard",
+    "topic": "Critical Reasoning - Weaken",
+    "question": "Read the argument: \"City libraries recorded a 22 percent jump in e-book loans during the year they stopped charging late fees on printed books. Analysts concluded that removing printed-book penalties directly drove readers toward digital borrowing.\"\nWhich finding, if true, most strongly weakens the analysts' conclusion?",
+    "options": {
+      "A": "Several libraries also extended Sunday opening hours for study rooms that same year.",
+      "B": "During the same year, the city doubled its e-book catalog and distributed free library accounts to every public-school student.",
+      "C": "Printed-book readers overwhelmingly preferred historical fiction over science fiction.",
+      "D": "Late fees previously accounted for less than three percent of total municipal library revenue."
+    },
+    "correct": "B",
+    "explanation": "Doubling the e-book catalog and adding student accounts provides a far stronger direct cause for the jump in e-book loans, undermining the late-fee claim."
+  },
+  {
+    "id": "va_hard_05",
+    "section": "Verbal Ability",
+    "difficulty": "Hard",
+    "topic": "Critical Reasoning - Strengthen",
+    "question": "Read the argument: \"Adding a brief reflection summary at the end of online coding tutorials helps learners retain debugging strategies better than simply displaying the solution.\"\nWhich observation would most strongly strengthen this argument?",
+    "options": {
+      "A": "Learners who completed tutorials with reflection summaries took two minutes longer to finish each lesson.",
+      "B": "In a randomized follow-up test two weeks later, learners who wrote reflection summaries solved unfamiliar buggy snippets at nearly twice the rate of peers who only viewed solutions.",
+      "C": "Most instructors surveyed said they enjoy writing concise tutorial summaries for beginners.",
+      "D": "Students who already had three years of work experience finished the tutorials fastest."
+    },
+    "correct": "B",
+    "explanation": "A randomized delayed test measuring transfer to unfamiliar bugs directly confirms superior retention of debugging strategies."
+  },
+  {
+    "id": "va_hard_06",
+    "section": "Verbal Ability",
+    "difficulty": "Hard",
+    "topic": "Reading Comprehension - Main Idea",
+    "question": "Read the passage: \"Battery recycling once focused almost exclusively on recovering cobalt because of its high market price. Newer lithium-iron-phosphate cells omit cobalt altogether, undermining the old economic model. Consequently, recyclers are redesigning plants around direct cathode restoration, which preserves crystal structure rather than smelting metals down from scratch.\"\nWhat is the central idea of the passage?",
+    "options": {
+      "A": "Cobalt mining has ceased worldwide due to new environmental bans.",
+      "B": "Changes in battery chemistry are forcing recyclers to adopt structural restoration methods rather than cobalt-centered smelting.",
+      "C": "Lithium-iron-phosphate cells cannot be recycled under any known industrial process.",
+      "D": "Smelting metals from scratch always yields higher purity than direct restoration."
+    },
+    "correct": "B",
+    "explanation": "The passage traces a clear shift: cobalt-free batteries erode old recycling economics, driving plants toward direct cathode restoration."
+  },
+  {
+    "id": "va_hard_07",
+    "section": "Verbal Ability",
+    "difficulty": "Hard",
+    "topic": "Complex Grammar - Modifiers & Parallelism",
+    "question": "Choose the sentence that is free of misplaced modifiers and faulty parallelism.",
+    "options": {
+      "A": "Reviewing the quarterly logs, several unexpected spikes in server latency were discovered by the engineer.",
+      "B": "The migration plan requires backing up legacy tables, validating schema constraints, and to monitor replication lag.",
+      "C": "After reviewing the quarterly logs, the engineer not only identified unexpected latency spikes but also isolated the faulty caching rule.",
+      "D": "Walking through the corridor, the newly painted whiteboard caught the architect's attention."
+    },
+    "correct": "C",
+    "explanation": "Only the sentence beginning \"After reviewing the quarterly logs, the engineer...\" attaches the introductory modifier cleanly to \"the engineer\" and keeps parallel past-tense verbs after \"not only...but also\". The other choices dangle modifiers or break gerund parallelism."
+  },
+  {
+    "id": "va_hard_08",
+    "section": "Verbal Ability",
+    "difficulty": "Hard",
+    "topic": "Complex Grammar - Subjunctive Mood",
+    "question": "Choose the sentence that correctly uses the English subjunctive mood or counterfactual conditional.",
+    "options": {
+      "A": "The compliance officer recommended that the vendor submits an updated encryption certificate before launch.",
+      "B": "Had the failover cluster been configured earlier, the outage would not have disrupted regional payments.",
+      "C": "If the analyst was more experienced, she would have spotted the seasonal skew immediately.",
+      "D": "The board insisted that every subsidiary retains its own independent auditor."
+    },
+    "correct": "B",
+    "explanation": "\"Had the failover cluster been configured earlier, the outage would not have disrupted...\" correctly forms the inverted third conditional. The \"recommended that\" and \"insisted that\" options require bare-infinitive subjunctives (\"submit\", \"retain\"), and the counterfactual \"if\" clause requires \"were\"."
+  },
+  {
+    "id": "va_hard_09",
+    "section": "Verbal Ability",
+    "difficulty": "Hard",
+    "topic": "Complex Grammar - Conditionals & Comparisons",
+    "question": "Identify the sentence that expresses an accurate, unambiguous comparison and valid conditional structure.",
+    "options": {
+      "A": "The latency of the new gateway is noticeably lower than the legacy gateway.",
+      "B": "If the team completes load testing on Friday, they would have deployed the patch last Wednesday.",
+      "C": "The latency of the new gateway is noticeably lower than that of the legacy gateway, provided that traffic remains below peak capacity.",
+      "D": "Unlike last year's conference, the organizers selected fewer keynote tracks this autumn."
+    },
+    "correct": "C",
+    "explanation": "Comparing \"latency... than that of the legacy gateway\" compares like with like and pairs a valid conditional with \"provided that\". The other choices compare latency to a gateway, mix tenses illogically, or compare a conference to organizers."
+  },
+  {
+    "id": "va_hard_10",
+    "section": "Verbal Ability",
+    "difficulty": "Hard",
+    "topic": "Dual-Blank Contextual Logic",
+    "question": "Select the pair of words that best completes the sentence: \"Far from being a ___ critic, the reviewer offered ___ suggestions that transformed a shaky draft into a persuasive proposal.\"",
+    "options": {
+      "A": "constructive ... dismissive",
+      "B": "captious ... actionable",
+      "C": "generous ... hostile",
+      "D": "lenient ... incoherent"
+    },
+    "correct": "B",
+    "explanation": "\"Far from being\" sets up a contrast between petty fault-finding (\"captious\") and practical, useful advice (\"actionable\")."
+  },
+  {
+    "id": "va_hard_11",
+    "section": "Verbal Ability",
+    "difficulty": "Hard",
+    "topic": "Dual-Blank Contextual Logic",
+    "question": "Select the pair of words that best completes the sentence: \"Because early sensors produced ___ readings in coastal humidity, engineers treated the raw stream as ___ until recalibration reduced the drift.\"",
+    "options": {
+      "A": "erratic ... provisional",
+      "B": "uniform ... defective",
+      "C": "precise ... unreliable",
+      "D": "corrupted ... authoritative"
+    },
+    "correct": "A",
+    "explanation": "Drifting humidity readings would be \"erratic\", logically requiring engineers to mark the raw data \"provisional\" until recalibrated."
+  },
+  {
+    "id": "va_hard_12",
+    "section": "Verbal Ability",
+    "difficulty": "Hard",
+    "topic": "Dual-Blank Contextual Logic",
+    "question": "Select the pair of words that best completes the sentence: \"Though the keynote initially sounded ___, the speaker's refusal to answer follow-up questions exposed how ___ the underlying evidence actually was.\"",
+    "options": {
+      "A": "tentative ... airtight",
+      "B": "authoritative ... tenuous",
+      "C": "mundane ... compelling",
+      "D": "ambiguous ... exhaustive"
+    },
+    "correct": "B",
+    "explanation": "\"Though\" signals a reversal: confident delivery (\"authoritative\") contrasted with weak, flimsy evidence (\"tenuous\")."
+  },
+  {
+    "id": "lr_easy_01",
+    "section": "Logical Reasoning",
+    "difficulty": "Easy",
+    "topic": "Blood Relations",
+    "question": "Pointing to a photograph of a man, Ananya says, \"He is the only son of my father's mother.\" How is the man related to Ananya?",
+    "options": {
+      "A": "Brother",
+      "B": "Father",
+      "C": "Uncle",
+      "D": "Grandfather"
+    },
+    "correct": "B",
+    "explanation": "Ananya's father's mother is her paternal grandmother; her grandmother's only son is Ananya's father."
+  },
+  {
+    "id": "lr_easy_02",
+    "section": "Logical Reasoning",
+    "difficulty": "Easy",
+    "topic": "Blood Relations",
+    "question": "Rohan is the brother of Priya. Priya is the mother of Kabir. How is Rohan related to Kabir?",
+    "options": {
+      "A": "Father",
+      "B": "Cousin",
+      "C": "Maternal uncle",
+      "D": "Grandfather"
+    },
+    "correct": "C",
+    "explanation": "Rohan is the brother of Kabir's mother (Priya), so Rohan is Kabir's maternal uncle."
+  },
+  {
+    "id": "lr_easy_03",
+    "section": "Logical Reasoning",
+    "difficulty": "Easy",
+    "topic": "Syllogisms",
+    "question": "Statements: All pens are tools. All tools are objects.\nConclusion I: All pens are objects.\nConclusion II: Some objects are not pens.",
+    "options": {
+      "A": "Only Conclusion I follows",
+      "B": "Only Conclusion II follows",
+      "C": "Both Conclusion I and Conclusion II follow",
+      "D": "Neither Conclusion I nor Conclusion II follows"
+    },
+    "correct": "A",
+    "explanation": "By transitivity, All pens are tools and All tools are objects strictly imply All pens are objects (Conclusion I). Conclusion II does not necessarily follow because all three sets could coincide."
+  },
+  {
+    "id": "lr_easy_04",
+    "section": "Logical Reasoning",
+    "difficulty": "Easy",
+    "topic": "Syllogisms",
+    "question": "Statements: No square is a circle. All triangles are squares.\nConclusion I: No triangle is a circle.\nConclusion II: Some circles are triangles.",
+    "options": {
+      "A": "Only Conclusion I follows",
+      "B": "Only Conclusion II follows",
+      "C": "Both Conclusion I and Conclusion II follow",
+      "D": "Neither Conclusion I nor Conclusion II follows"
+    },
+    "correct": "A",
+    "explanation": "Since all triangles lie inside squares and squares are completely disjoint from circles, no triangle can be a circle (Conclusion I follows, Conclusion II is false)."
+  },
+  {
+    "id": "lr_easy_05",
+    "section": "Logical Reasoning",
+    "difficulty": "Easy",
+    "topic": "Ranking & Order",
+    "question": "Among four friends—Maya, Neha, Omar, and Puneet—Maya is taller than Neha, Omar is shorter than Neha, and Puneet is taller than Maya. Who is the tallest?",
+    "options": {
+      "A": "Maya",
+      "B": "Neha",
+      "C": "Omar",
+      "D": "Puneet"
+    },
+    "correct": "D",
+    "explanation": "Ordering from tallest to shortest gives Puneet > Maya > Neha > Omar, so Puneet is tallest."
+  },
+  {
+    "id": "lr_easy_06",
+    "section": "Logical Reasoning",
+    "difficulty": "Easy",
+    "topic": "Linear Seating",
+    "question": "Three people—A, B, and C—sit in a row facing north. A is immediately to the left of B, and C is at the extreme right end. Who sits in the middle?",
+    "options": {
+      "A": "A",
+      "B": "B",
+      "C": "C",
+      "D": "Cannot be determined"
+    },
+    "correct": "B",
+    "explanation": "With C at the right end and A immediately left of B, the only order left to right is A, B, C, placing B in the middle."
+  },
+  {
+    "id": "lr_easy_07",
+    "section": "Logical Reasoning",
+    "difficulty": "Easy",
+    "topic": "Statement & Assumption",
+    "question": "Statement: \"Please keep your mobile phones on silent mode inside the examination hall.\" — Notice outside an exam center.\nWhich assumption is implicit in the notice?",
+    "options": {
+      "A": "No candidate owns a smartwatch.",
+      "B": "Ringing phones may disturb candidates during the examination.",
+      "C": "Candidates are prohibited from ever leaving the building.",
+      "D": "Mobile networks are permanently disabled across the city."
+    },
+    "correct": "B",
+    "explanation": "Requesting silent mode implicitly assumes that audible phone alerts could disrupt the exam."
+  },
+  {
+    "id": "lr_easy_08",
+    "section": "Logical Reasoning",
+    "difficulty": "Easy",
+    "topic": "Blood Relations",
+    "question": "Deepa introduces Vikram as \"the husband of my mother's daughter\". If Deepa is female and has no sisters, how is Vikram related to Deepa?",
+    "options": {
+      "A": "Brother",
+      "B": "Father",
+      "C": "Husband",
+      "D": "Cousin"
+    },
+    "correct": "C",
+    "explanation": "Since Deepa is female and has no sisters, her mother's daughter is Deepa herself, making Vikram her husband."
+  },
+  {
+    "id": "lr_med_01",
+    "section": "Logical Reasoning",
+    "difficulty": "Medium",
+    "topic": "Syllogisms",
+    "question": "Statements: Some developers are designers. All designers are reviewers.\nConclusion I: Some developers are reviewers.\nConclusion II: All reviewers are designers.",
+    "options": {
+      "A": "Only Conclusion I follows",
+      "B": "Only Conclusion II follows",
+      "C": "Both Conclusion I and Conclusion II follow",
+      "D": "Neither Conclusion I nor Conclusion II follows"
+    },
+    "correct": "A",
+    "explanation": "Developers who are designers must also be reviewers, so Conclusion I follows. All designers being reviewers does not force all reviewers to be designers."
+  },
+  {
+    "id": "lr_med_02",
+    "section": "Logical Reasoning",
+    "difficulty": "Medium",
+    "topic": "Syllogisms",
+    "question": "Statements: No tablet is a desktop. Some laptops are tablets.\nConclusion I: Some laptops are not desktops.\nConclusion II: No laptop is a desktop.",
+    "options": {
+      "A": "Only Conclusion I follows",
+      "B": "Only Conclusion II follows",
+      "C": "Both Conclusion I and Conclusion II follow",
+      "D": "Neither Conclusion I nor Conclusion II follows"
+    },
+    "correct": "A",
+    "explanation": "The laptops that are tablets cannot be desktops, proving Conclusion I. Other laptops might still be desktops, so Conclusion II does not necessarily follow."
+  },
+  {
+    "id": "lr_med_03",
+    "section": "Logical Reasoning",
+    "difficulty": "Medium",
+    "topic": "Syllogisms",
+    "question": "Statements: All mentors are advisors. Some coaches are mentors. No intern is an advisor.\nConclusion I: Some coaches are advisors.\nConclusion II: No intern is a mentor.",
+    "options": {
+      "A": "Only Conclusion I follows",
+      "B": "Only Conclusion II follows",
+      "C": "Both Conclusion I and Conclusion II follow",
+      "D": "Neither Conclusion I nor Conclusion II follows"
+    },
+    "correct": "C",
+    "explanation": "Coaches who are mentors are automatically advisors (I follows). Mentors lie inside advisors, which have zero overlap with interns, so no intern is a mentor (II follows)."
+  },
+  {
+    "id": "lr_med_04",
+    "section": "Logical Reasoning",
+    "difficulty": "Medium",
+    "topic": "Syllogisms",
+    "question": "Statements: Some books are journals. Some journals are manuals.\nConclusion I: Some books are manuals.\nConclusion II: All manuals are books.",
+    "options": {
+      "A": "Only Conclusion I follows",
+      "B": "Only Conclusion II follows",
+      "C": "Both Conclusion I and Conclusion II follow",
+      "D": "Neither Conclusion I nor Conclusion II follows"
+    },
+    "correct": "D",
+    "explanation": "Because the statements only link books and manuals indirectly through journals, the books overlapping journals need not overlap manuals at all. Thus neither \"Some books are manuals\" nor \"All manuals are books\" necessarily follows."
+  },
+  {
+    "id": "lr_med_05",
+    "section": "Logical Reasoning",
+    "difficulty": "Medium",
+    "topic": "Linear Seating",
+    "question": "Five friends—A, B, C, D, and E—sit in a row facing north. A sits at the extreme left end. D sits immediately to the right of B. C sits immediately to the right of A. E sits at the extreme right end. Who sits in the exact middle?",
+    "options": {
+      "A": "B",
+      "B": "C",
+      "C": "D",
+      "D": "E"
+    },
+    "correct": "A",
+    "explanation": "Position 1 is A, position 2 is C, position 5 is E. The remaining pair B-D fills positions 3-4, giving A, C, B, D, E; B is in the exact middle."
+  },
+  {
+    "id": "lr_med_06",
+    "section": "Logical Reasoning",
+    "difficulty": "Medium",
+    "topic": "Linear Seating",
+    "question": "Five applicants—P, Q, R, S, and T—sit on a bench facing north. R sits in the exact center. P sits immediately to the right of R. S sits immediately to the right of Q. Who sits at the extreme right end?",
+    "options": {
+      "A": "Q",
+      "B": "S",
+      "C": "T",
+      "D": "P"
+    },
+    "correct": "C",
+    "explanation": "R sits at position 3 and P at position 4. The adjacent pair (Q, S) fits only in positions 1-2, leaving T uniquely at position 5 (extreme right end). Order: Q, S, R, P, T."
+  },
+  {
+    "id": "lr_med_07",
+    "section": "Logical Reasoning",
+    "difficulty": "Medium",
+    "topic": "Linear Seating",
+    "question": "Five boxes—K, L, M, N, and O—are arranged in a shelf from left to right. M is in the exact center. K is immediately to the left of M. N is at the extreme left end. O is not adjacent to M. Which box is at the extreme right end?",
+    "options": {
+      "A": "K",
+      "B": "L",
+      "C": "N",
+      "D": "O"
+    },
+    "correct": "D",
+    "explanation": "Positions 1, 2, 3 are N, K, M respectively. O is not adjacent to M (so not position 4), forcing L into position 4 and O into position 5 (extreme right)."
+  },
+  {
+    "id": "lr_med_08",
+    "section": "Logical Reasoning",
+    "difficulty": "Medium",
+    "topic": "Circular Seating",
+    "question": "Four people—A, B, C, and D—sit around a square table facing the center. A sits directly opposite C. B sits immediately to the right of A. Who sits immediately to the left of C?",
+    "options": {
+      "A": "A",
+      "B": "B",
+      "C": "D",
+      "D": "Cannot be determined"
+    },
+    "correct": "B",
+    "explanation": "Facing inward at a 4-seat table, if A sits at South facing North, right of A is East (B), opposite A is North (C), and left of C (facing South) is East (B)."
+  },
+  {
+    "id": "lr_med_09",
+    "section": "Logical Reasoning",
+    "difficulty": "Medium",
+    "topic": "Blood Relations",
+    "question": "A is the father of B, and B is the sister of C. C is married to D, who is the mother of E. How is A related to E?",
+    "options": {
+      "A": "Paternal grandfather",
+      "B": "Maternal grandfather",
+      "C": "Uncle",
+      "D": "Father-in-law"
+    },
+    "correct": "A",
+    "explanation": "D is E's mother and married to C, so C is E's father. Since A is the father of B and B is C's sister, A is C's father—hence E's paternal grandfather."
+  },
+  {
+    "id": "lr_med_10",
+    "section": "Logical Reasoning",
+    "difficulty": "Medium",
+    "topic": "Blood Relations",
+    "question": "If \"X + Y\" means X is the mother of Y, \"X - Y\" means X is the brother of Y, and \"X * Y\" means X is the daughter of Y, what does \"P + Q - R * S\" imply about S?",
+    "options": {
+      "A": "S is the husband of P",
+      "B": "S is the brother of P",
+      "C": "S is the son of P",
+      "D": "S is the father of P"
+    },
+    "correct": "A",
+    "explanation": "P is the mother of Q; Q is the brother of R (so P is also R's mother); R is the daughter of S. Since P is R's mother and S is the other parent, S is P's husband."
+  },
+  {
+    "id": "lr_med_11",
+    "section": "Logical Reasoning",
+    "difficulty": "Medium",
+    "topic": "Ranking & Order",
+    "question": "Six candidates—F, G, H, J, K, and L—scored distinct marks. G scored higher than H but lower than F. K scored higher than L but lower than H. J scored higher than F. Who achieved the lowest score?",
+    "options": {
+      "A": "H",
+      "B": "K",
+      "C": "L",
+      "D": "G"
+    },
+    "correct": "C",
+    "explanation": "Chaining the inequalities yields J > F > G > H > K > L, so L has the lowest score."
+  },
+  {
+    "id": "lr_med_12",
+    "section": "Logical Reasoning",
+    "difficulty": "Medium",
+    "topic": "Ranking & Order",
+    "question": "In a row of five colored folders—Red, Blue, Green, Yellow, and White—Blue is left of Green but right of Red. Yellow is immediately right of White. Red is not at the left end. Which folder is placed second from the right?",
+    "options": {
+      "A": "Red",
+      "B": "Blue",
+      "C": "Green",
+      "D": "White"
+    },
+    "correct": "B",
+    "explanation": "The pair (White, Yellow) must occupy positions 1-2 because Red is left of Blue and Green and cannot sit at position 1. That forces White, Yellow, Red, Blue, Green—making Blue second from the right."
+  },
+  {
+    "id": "lr_med_13",
+    "section": "Logical Reasoning",
+    "difficulty": "Medium",
+    "topic": "Statement & Assumption",
+    "question": "Statement: \"The municipality has widened the bicycle lanes on Ring Road to reduce peak-hour fuel consumption.\"\nWhich assumption is most implicit in this statement?",
+    "options": {
+      "A": "Fuel prices will fall by half next quarter.",
+      "B": "Safer or wider bicycle lanes will encourage at least some commuters to cycle instead of driving.",
+      "C": "All buses on Ring Road have already been converted to electric vehicles.",
+      "D": "No pedestrian footpaths exist along Ring Road."
+    },
+    "correct": "B",
+    "explanation": "Widening cycle lanes lowers fuel consumption only if it motivates some motorists to switch to bicycles."
+  },
+  {
+    "id": "lr_med_14",
+    "section": "Logical Reasoning",
+    "difficulty": "Medium",
+    "topic": "Statement & Assumption",
+    "question": "Statement: \"Candidates who fail to bring an original government photo ID will not be permitted to enter the interview venue.\"\nWhich assumption underlies this policy?",
+    "options": {
+      "A": "Digital photocopies are accepted at every interview venue.",
+      "B": "Verifying each candidate's identity is necessary before allowing entry.",
+      "C": "Most candidates usually forget their photo ID.",
+      "D": "Every candidate lives within walking distance of the venue."
+    },
+    "correct": "B",
+    "explanation": "The strict ID requirement rests on the assumption that candidate identity must be verified prior to entry."
+  },
+  {
+    "id": "lr_med_15",
+    "section": "Logical Reasoning",
+    "difficulty": "Medium",
+    "topic": "Data Sufficiency",
+    "question": "What is the value of integer x?\nStatement I: x is a prime number strictly between 10 and 16.\nStatement II: x leaves a remainder of 1 when divided by 4.",
+    "options": {
+      "A": "Statement I alone is sufficient, but Statement II alone is not.",
+      "B": "Statement II alone is sufficient, but Statement I alone is not.",
+      "C": "Both statements together are sufficient, but neither alone is sufficient.",
+      "D": "Neither statement alone nor both together are sufficient."
+    },
+    "correct": "C",
+    "explanation": "Statement I narrows x to {11, 13}. Statement II leaves infinitely many integers (1, 5, 9, 13, ...). Together, only 13 satisfies both (11 mod 4 = 3, 13 mod 4 = 1)."
+  },
+  {
+    "id": "lr_med_16",
+    "section": "Logical Reasoning",
+    "difficulty": "Medium",
+    "topic": "Data Sufficiency",
+    "question": "How is Priya related to Arjun?\nStatement I: Priya is the only daughter of Arjun's paternal grandfather.\nStatement II: Arjun's father has only one sibling.",
+    "options": {
+      "A": "Statement I alone is sufficient, but Statement II alone is not.",
+      "B": "Statement II alone is sufficient, but Statement I alone is not.",
+      "C": "Both statements together are sufficient, but neither alone is sufficient.",
+      "D": "Neither statement alone nor both together are sufficient."
+    },
+    "correct": "A",
+    "explanation": "Statement I uniquely identifies Priya as the sister of Arjun's father—i.e., Arjun's paternal aunt. Statement II reveals nothing about Priya."
+  },
+  {
+    "id": "lr_hard_01",
+    "section": "Logical Reasoning",
+    "difficulty": "Hard",
+    "topic": "Circular Seating",
+    "question": "Six colleagues—A, B, C, D, E, and F—sit around a circular table facing the center. A sits directly opposite D. E sits immediately to the right of A. B sits immediately to the left of D. F is not adjacent to A. Who sits directly opposite F?",
+    "options": {
+      "A": "C",
+      "B": "B",
+      "C": "E",
+      "D": "D"
+    },
+    "correct": "C",
+    "explanation": "Numbering seats 0-5 counter-clockwise (facing center, right is +1 and left is -1): A=0, D=3, E=1, B=2. Since F is not adjacent to A (not 1 or 5), F=4 and C=5. Seat opposite F (4) is (4+3) mod 6 = 1, which is E."
+  },
+  {
+    "id": "lr_hard_02",
+    "section": "Logical Reasoning",
+    "difficulty": "Hard",
+    "topic": "Circular Seating",
+    "question": "Six speakers—P, Q, R, S, T, and U—sit around a circular table facing the center. P sits opposite S. Q sits second to the right of P. T sits immediately to the right of S. U is not adjacent to Q. Who sits directly opposite R?",
+    "options": {
+      "A": "P",
+      "B": "Q",
+      "C": "T",
+      "D": "U"
+    },
+    "correct": "C",
+    "explanation": "Numbering seats 0-5 counter-clockwise (facing center, right is +1): P=0, S=3, Q=2, T=4. Since U is not adjacent to Q (not 1 or 3), U=5 and R=1. Seat opposite R (1) is (1+3) mod 6 = 4, which is T."
+  },
+  {
+    "id": "lr_hard_03",
+    "section": "Logical Reasoning",
+    "difficulty": "Hard",
+    "topic": "Linear Seating",
+    "question": "Seven employees—A, B, C, D, E, F, and G—sit in a row facing north (positions 1 to 7 left to right). D sits at position 4. B sits two seats to the left of D. G sits at an extreme end and immediately right of F. E sits immediately right of B. C does not sit at position 1. Who sits at position 5?",
+    "options": {
+      "A": "A",
+      "B": "C",
+      "C": "E",
+      "D": "F"
+    },
+    "correct": "B",
+    "explanation": "D=4, B=2, E=3. G at an extreme end immediately right of F forces F=6, G=7. Remaining seats 1 and 5 take A and C; since C != 1, A=1 and C=5. Order: A, B, E, D, C, F, G."
+  },
+  {
+    "id": "lr_hard_04",
+    "section": "Logical Reasoning",
+    "difficulty": "Hard",
+    "topic": "Data Sufficiency",
+    "question": "Five friends—K, L, M, N, and O—have distinct ages. Who is the youngest?\nStatement I: K is older than M and O, and L is older than K.\nStatement II: N is older than L, and M is older than O.",
+    "options": {
+      "A": "Statement I alone is sufficient, but Statement II alone is not.",
+      "B": "Statement II alone is sufficient, but Statement I alone is not.",
+      "C": "Both statements together are sufficient, but neither alone is sufficient.",
+      "D": "Neither statement alone nor both together are sufficient."
+    },
+    "correct": "C",
+    "explanation": "Statement I gives L > K > {M, O} (neither N nor M-vs-O is known). Statement II gives N > L and M > O (K is unknown). Together: N > L > K > M > O, uniquely making O the youngest."
+  },
+  {
+    "id": "lr_hard_05",
+    "section": "Logical Reasoning",
+    "difficulty": "Hard",
+    "topic": "Data Sufficiency",
+    "question": "What is the exact distance between town P and town R (straight line)?\nStatement I: Town Q is 12 km due north of town P.\nStatement II: Town R is 5 km due east of town Q.",
+    "options": {
+      "A": "Statement I alone is sufficient, but Statement II alone is not.",
+      "B": "Statement II alone is sufficient, but Statement I alone is not.",
+      "C": "Both statements together are sufficient, but neither alone is sufficient.",
+      "D": "Neither statement alone nor both together are sufficient."
+    },
+    "correct": "C",
+    "explanation": "Each statement alone omits the second town's coordinates. Together, P-Q-R forms a right triangle with legs 12 km and 5 km, giving PR = 13 km."
+  },
+  {
+    "id": "lr_hard_06",
+    "section": "Logical Reasoning",
+    "difficulty": "Hard",
+    "topic": "Syllogisms",
+    "question": "Statements: All servers are machines. No machine is a toy. Some sensors are toys.\nConclusion I: Some sensors are not machines.\nConclusion II: Some sensors are not servers.",
+    "options": {
+      "A": "Only Conclusion I follows",
+      "B": "Only Conclusion II follows",
+      "C": "Both Conclusion I and Conclusion II follow",
+      "D": "Neither Conclusion I nor Conclusion II follows"
+    },
+    "correct": "C",
+    "explanation": "Sensors that are toys cannot be machines (since no machine is a toy), proving Conclusion I. Because all servers are machines, those same sensors cannot be servers either, proving Conclusion II."
+  },
+  {
+    "id": "lr_hard_07",
+    "section": "Logical Reasoning",
+    "difficulty": "Hard",
+    "topic": "Blood Relations",
+    "question": "In a family of six spanning four generations (with one married couple): M is the father of N, who is married to O. P is the mother of M. Q is the only son of O, and R is the daughter of N. How is P related to Q?",
+    "options": {
+      "A": "Grandmother",
+      "B": "Great-grandmother",
+      "C": "Aunt",
+      "D": "Mother-in-law"
+    },
+    "correct": "B",
+    "explanation": "P is the mother of M; M is the father of N; N and O are married with son Q. Thus P is three generations above Q—specifically Q's great-grandmother."
+  },
+  {
+    "id": "lr_hard_08",
+    "section": "Logical Reasoning",
+    "difficulty": "Hard",
+    "topic": "Ranking & Order",
+    "question": "Six workshops—U, V, W, X, Y, and Z—are scheduled sequentially Monday through Saturday (one per day). W is on Wednesday. U is held before W but not on Monday. X is immediately after V. Z is scheduled after X. Which workshop is scheduled on Monday?",
+    "options": {
+      "A": "U",
+      "B": "V",
+      "C": "X",
+      "D": "Y"
+    },
+    "correct": "D",
+    "explanation": "W is Wednesday (day 3). U is before W and not Monday, so U is Tuesday (day 2). V-X followed by Z must fill Thursday-Friday-Saturday (days 4-5-6). Therefore Y is uniquely left for Monday (day 1)."
+  }
+]

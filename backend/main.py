@@ -1496,6 +1496,11 @@ async def analyze_resume(file: UploadFile = File(...), target_role: str = Form("
 #  APTITUDE ASSESSMENT ENGINE — 60-Question Validated Test
 # ============================================================
 
+try:
+    import aptitude_engine as _aptitude_engine
+except ImportError:
+    from . import aptitude_engine as _aptitude_engine
+
 _APTITUDE_SECTIONS = ("Numerical Ability", "Logical Reasoning", "Verbal Ability")
 _APTITUDE_SECTION_COUNT = 20
 _APTITUDE_TOTAL_QUESTIONS = 60
@@ -2543,6 +2548,161 @@ def _create_aptitude_attempt_async(
         return _public_aptitude_payload(attempt)
 
 
+def _completed_aptitude_progress() -> dict:
+    return {
+        "current_section": None,
+        "questions_generated": _APTITUDE_TOTAL_QUESTIONS,
+        "total_questions": _APTITUDE_TOTAL_QUESTIONS,
+        "percentage": 100,
+        "status_message": "All 60 questions validated and ready.",
+        "sections": {
+            sec: {
+                "generated": _APTITUDE_SECTION_COUNT,
+                "target": _APTITUDE_SECTION_COUNT,
+                "status": "completed",
+                "difficulty": dict(_APTITUDE_DIFFICULTY_TARGET),
+            }
+            for sec in _APTITUDE_SECTIONS
+        },
+    }
+
+
+def _normalize_aptitude_session_token(value: Optional[str]) -> Optional[str]:
+    clean = (value or "").strip()[:128]
+    return clean or None
+
+
+def _verify_aptitude_ownership(attempt: dict, caller_session: Optional[str]) -> None:
+    if "client_session" not in attempt:
+        # Preserve safe read/write compatibility for legacy pre-Stage-2 attempt files.
+        return
+    owner_session = attempt.get("client_session")
+    if owner_session is not None and caller_session != owner_session:
+        raise HTTPException(
+            status_code=403,
+            detail="You are not authorized to access or modify this aptitude assessment attempt.",
+        )
+    if owner_session is None and caller_session is not None:
+        raise HTTPException(
+            status_code=403,
+            detail="Session ownership mismatch for this aptitude assessment attempt.",
+        )
+
+
+def _find_most_recent_aptitude_template_ids(
+    client_session: Optional[str],
+    attempts_dir: Optional[str] = None,
+) -> Optional[set[str]]:
+    if not client_session:
+        return None
+    target_dir = attempts_dir or _APTITUDE_ATTEMPTS_DIR
+    if not os.path.isdir(target_dir):
+        return None
+    best_sort_key: Optional[tuple[float, float, str]] = None
+    best_ids: Optional[set[str]] = None
+    for name in os.listdir(target_dir):
+        if not name.endswith(".json"):
+            continue
+        filepath = os.path.join(target_dir, name)
+        try:
+            with open(filepath, "r", encoding="utf-8") as handle:
+                data = json.load(handle)
+        except (OSError, json.JSONDecodeError, ValueError):
+            continue
+        if not isinstance(data, dict) or data.get("client_session") != client_session:
+            continue
+        questions = data.get("questions")
+        if not isinstance(questions, list) or not questions:
+            continue
+        tids = {str(q["template_id"]) for q in questions if isinstance(q, dict) and q.get("template_id")}
+        if not tids:
+            continue
+        try:
+            mtime = os.path.getmtime(filepath)
+        except OSError:
+            mtime = 0.0
+        ts = float(data.get("created_at") or data.get("started_at") or 0.0)
+        sort_key = (ts, mtime, str(data.get("attempt_id") or name))
+        if best_sort_key is None or sort_key > best_sort_key:
+            best_sort_key = sort_key
+            best_ids = tids
+    return best_ids
+
+
+def _create_deterministic_aptitude_attempt(
+    client_session: Optional[str] = None,
+    idempotency_key: Optional[str] = None,
+    supersede_attempt_id: Optional[str] = None,
+) -> dict:
+    clean_session = _normalize_aptitude_session_token(client_session)
+    clean_idem = _normalize_aptitude_session_token(idempotency_key)
+    clean_supersede = _normalize_aptitude_session_token(supersede_attempt_id)
+
+    with _aptitude_storage_lock:
+        _prune_completed_aptitude_futures()
+        now = time.time()
+
+        if clean_idem and clean_idem in _aptitude_idempotency_keys:
+            _ts, prev_id = _aptitude_idempotency_keys[clean_idem]
+            try:
+                existing = _load_aptitude_attempt(prev_id)
+                if existing.get("client_session") == clean_session:
+                    status = existing.get("status")
+                    if status == "generating":
+                        return _public_aptitude_payload(existing, now=now)
+                    if status == "in_progress" and existing.get("expires_at") is not None and now < float(existing["expires_at"]):
+                        return _public_aptitude_payload(existing, now=now)
+            except HTTPException:
+                _aptitude_idempotency_keys.pop(clean_idem, None)
+
+        if clean_session and clean_supersede:
+            if _aptitude_session_active.get(clean_session) == clean_supersede:
+                _aptitude_session_active.pop(clean_session, None)
+
+        if clean_session and clean_session in _aptitude_session_active:
+            active_id = _aptitude_session_active[clean_session]
+            if _has_active_aptitude_job(active_id):
+                raise HTTPException(
+                    status_code=429,
+                    detail="An assessment is already generating for your session. Please wait for it to complete or return to setup.",
+                )
+            _aptitude_session_active.pop(clean_session, None)
+
+        attempts_dir = _APTITUDE_ATTEMPTS_DIR
+        exclude_ids = _find_most_recent_aptitude_template_ids(clean_session, attempts_dir=attempts_dir)
+        questions = _aptitude_engine.generate_aptitude_assessment(exclude_template_ids=exclude_ids)
+
+        expires_at = now + _APTITUDE_DURATION_SECONDS
+        attempt_id = uuid.uuid4().hex
+        attempt = {
+            "attempt_id": attempt_id,
+            "client_session": clean_session,
+            "idempotency_key": clean_idem,
+            "status": "in_progress",
+            "duration_seconds": _APTITUDE_DURATION_SECONDS,
+            "created_at": now,
+            "started_at": now,
+            "expires_at": expires_at,
+            "started_at_iso": datetime.datetime.fromtimestamp(now, tz=datetime.timezone.utc).isoformat(),
+            "expires_at_iso": datetime.datetime.fromtimestamp(expires_at, tz=datetime.timezone.utc).isoformat(),
+            "questions": questions,
+            "progress": _completed_aptitude_progress(),
+            "error": None,
+            "error_status": None,
+            "draft_answers": {},
+            "marked_for_review": [],
+            "current_index": 0,
+            "submitted_at": None,
+            "submitted_at_iso": None,
+            "submitted_answers": None,
+            "result": None,
+        }
+        _save_aptitude_attempt(attempt, attempts_dir=attempts_dir)
+        if clean_idem:
+            _aptitude_idempotency_keys[clean_idem] = (time.monotonic(), attempt_id)
+        return _public_aptitude_payload(attempt, now=now)
+
+
 def _create_aptitude_attempt_sync() -> dict:
     questions = _generate_full_aptitude_assessment()
     now = time.time()
@@ -2586,9 +2746,9 @@ async def start_aptitude_test(
     x_idempotency_key: Optional[str] = Header(default=None),
     x_supersede_attempt: Optional[str] = Header(default=None),
 ):
-    """Create a 60-question aptitude attempt immediately and generate questions asynchronously."""
+    """Create a verified 60-question aptitude attempt immediately using the deterministic engine."""
     try:
-        return _create_aptitude_attempt_async(
+        return _create_deterministic_aptitude_attempt(
             client_session=x_client_session,
             idempotency_key=x_idempotency_key,
             supersede_attempt_id=x_supersede_attempt,
@@ -2601,15 +2761,24 @@ async def start_aptitude_test(
 
 
 @app.post("/aptitude/generate")
-async def generate_aptitude_test(count: int = _APTITUDE_TOTAL_QUESTIONS):
-    """Compatibility route: creates a full 60-question assessment without exposing answer keys."""
+async def generate_aptitude_test(
+    count: int = _APTITUDE_TOTAL_QUESTIONS,
+    x_client_session: Optional[str] = Header(default=None),
+    x_idempotency_key: Optional[str] = Header(default=None),
+    x_supersede_attempt: Optional[str] = Header(default=None),
+):
+    """Compatibility route: creates a verified 60-question assessment without exposing answer keys."""
     if count != _APTITUDE_TOTAL_QUESTIONS:
         raise HTTPException(
             status_code=400,
             detail=f"Assessment must contain exactly {_APTITUDE_TOTAL_QUESTIONS} questions (20 per section).",
         )
     try:
-        return await asyncio.to_thread(_create_aptitude_attempt_sync)
+        return _create_deterministic_aptitude_attempt(
+            client_session=x_client_session,
+            idempotency_key=x_idempotency_key,
+            supersede_attempt_id=x_supersede_attempt,
+        )
     except HTTPException:
         raise
     except Exception as e:
@@ -2618,10 +2787,15 @@ async def generate_aptitude_test(count: int = _APTITUDE_TOTAL_QUESTIONS):
 
 
 @app.get("/aptitude/{attempt_id}")
-async def get_aptitude_attempt(attempt_id: str):
+async def get_aptitude_attempt(
+    attempt_id: str,
+    x_client_session: Optional[str] = Header(default=None),
+):
     """Return generation progress, active attempt state (without answer keys), or finalized grading result."""
+    clean_session = _normalize_aptitude_session_token(x_client_session)
     with _aptitude_storage_lock:
         attempt = _load_aptitude_attempt(attempt_id)
+        _verify_aptitude_ownership(attempt, clean_session)
         now = time.time()
         if attempt.get("status") == "generating" and not _has_active_aptitude_job(attempt_id):
             attempt = _mark_aptitude_attempt_failed(
@@ -2646,10 +2820,16 @@ async def get_aptitude_attempt(attempt_id: str):
 
 
 @app.patch("/aptitude/{attempt_id}/progress")
-async def update_aptitude_progress(attempt_id: str, req: AptitudeProgressRequest):
+async def update_aptitude_progress(
+    attempt_id: str,
+    req: AptitudeProgressRequest,
+    x_client_session: Optional[str] = Header(default=None),
+):
     """Persist draft selections, review flags, and question index while the timer is active."""
+    clean_session = _normalize_aptitude_session_token(x_client_session)
     with _aptitude_storage_lock:
         attempt = _load_aptitude_attempt(attempt_id)
+        _verify_aptitude_ownership(attempt, clean_session)
         status = attempt.get("status")
         if status in ("submitted", "auto_submitted"):
             raise HTTPException(status_code=409, detail="Assessment has already been finalized.")
@@ -2684,10 +2864,16 @@ async def update_aptitude_progress(attempt_id: str, req: AptitudeProgressRequest
 
 
 @app.post("/aptitude/{attempt_id}/submit")
-async def submit_aptitude_test(attempt_id: str, req: AptitudeSubmitRequest):
+async def submit_aptitude_test(
+    attempt_id: str,
+    req: AptitudeSubmitRequest,
+    x_client_session: Optional[str] = Header(default=None),
+):
     """Authoritatively grade and finalize an aptitude assessment on the backend."""
+    clean_session = _normalize_aptitude_session_token(x_client_session)
     with _aptitude_storage_lock:
         attempt = _load_aptitude_attempt(attempt_id)
+        _verify_aptitude_ownership(attempt, clean_session)
         status = attempt.get("status")
         if status in ("submitted", "auto_submitted"):
             raise HTTPException(

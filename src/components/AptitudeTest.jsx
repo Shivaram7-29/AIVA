@@ -99,6 +99,13 @@ const getOrCreateClientSessionId = () => {
   }
 };
 
+const buildClientHeaders = (extra = {}) => {
+  const headers = { ...extra };
+  const clientSessionId = getOrCreateClientSessionId();
+  if (clientSessionId) headers['X-Client-Session'] = clientSessionId;
+  return headers;
+};
+
 const readSupersededAttemptId = () => {
   try {
     return window.localStorage.getItem(SUPERSEDED_ATTEMPT_STORAGE_KEY) || null;
@@ -255,7 +262,7 @@ const AptitudeTest = () => {
       try {
         const res = await fetch(`${API_URL}/aptitude/${targetAttemptId}/progress`, {
           method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
+          headers: buildClientHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             answers: nextAnswers,
             marked_for_review: nextMarked,
@@ -264,7 +271,9 @@ const AptitudeTest = () => {
         });
         if (res.status === 409) {
           if (attemptIdRef.current !== targetAttemptId) return;
-          const checkRes = await fetch(`${API_URL}/aptitude/${targetAttemptId}`);
+          const checkRes = await fetch(`${API_URL}/aptitude/${targetAttemptId}`, {
+            headers: buildClientHeaders(),
+          });
           const checkData = await checkRes.json();
           if (attemptIdRef.current !== targetAttemptId) return;
           if (checkRes.ok && (checkData.status === 'submitted' || checkData.status === 'auto_submitted')) {
@@ -348,7 +357,7 @@ const AptitudeTest = () => {
       try {
         const res = await fetch(`${API_URL}/aptitude/${activeAttemptId}/submit`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: buildClientHeaders({ 'Content-Type': 'application/json' }),
           body: JSON.stringify({
             answers: payloadAnswers,
             auto_submitted: autoSubmitted,
@@ -357,7 +366,9 @@ const AptitudeTest = () => {
         const data = await res.json();
         if (attemptIdRef.current !== activeAttemptId) return;
         if (res.status === 409) {
-          const checkRes = await fetch(`${API_URL}/aptitude/${activeAttemptId}`);
+          const checkRes = await fetch(`${API_URL}/aptitude/${activeAttemptId}`, {
+            headers: buildClientHeaders(),
+          });
           const checkData = await checkRes.json();
           if (attemptIdRef.current !== activeAttemptId) return;
           if (!checkRes.ok) throw new Error(extractError(checkData));
@@ -394,11 +405,16 @@ const AptitudeTest = () => {
       setStage('restoring');
       setError('');
       try {
-        const res = await fetch(`${API_URL}/aptitude/${stored.attemptId}`);
+        const res = await fetch(`${API_URL}/aptitude/${stored.attemptId}`, {
+          headers: buildClientHeaders(),
+        });
         const data = await res.json();
         if (cancelled) return;
-        if (res.status === 404) {
+        if (res.status === 404 || res.status === 403) {
           clearStoredAttempt();
+          if (res.status === 403) {
+            setError(extractError(data, 'Saved assessment belongs to a different session. Please start a new attempt.'));
+          }
           setStage('setup');
           return;
         }
@@ -479,7 +495,9 @@ const AptitudeTest = () => {
       if (cancelled || pollInFlightRef.current) return;
       pollInFlightRef.current = true;
       try {
-        const res = await fetch(`${API_URL}/aptitude/${attemptId}`);
+        const res = await fetch(`${API_URL}/aptitude/${attemptId}`, {
+          headers: buildClientHeaders(),
+        });
         if (cancelled) return;
         if (res.status === 404) {
           clearStoredAttempt();
@@ -590,7 +608,9 @@ const AptitudeTest = () => {
       const existing = readStoredAttempt();
       if (existing?.attemptId) {
         try {
-          const checkRes = await fetch(`${API_URL}/aptitude/${existing.attemptId}`);
+          const checkRes = await fetch(`${API_URL}/aptitude/${existing.attemptId}`, {
+            headers: buildClientHeaders(),
+          });
           if (checkRes.ok) {
             const checkData = await checkRes.json();
             if (checkData.status === 'generating' && checkData.attempt_id) {
@@ -612,9 +632,7 @@ const AptitudeTest = () => {
       }
 
       clearStoredAttempt();
-      const headers = { 'X-Idempotency-Key': makeClientToken('req') };
-      const clientSessionId = getOrCreateClientSessionId();
-      if (clientSessionId) headers['X-Client-Session'] = clientSessionId;
+      const headers = buildClientHeaders({ 'X-Idempotency-Key': makeClientToken('req') });
       const supersededId = readSupersededAttemptId();
       if (supersededId) headers['X-Supersede-Attempt'] = supersededId;
 
