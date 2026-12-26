@@ -6365,7 +6365,7 @@ def _load_applications() -> list:
     for fname in os.listdir(_APPLICATIONS_DIR):
         if fname.endswith(".json"):
             try:
-                with open(os.path.join(_APPLICATIONS_DIR, fname), "r") as f:
+                with open(os.path.join(_APPLICATIONS_DIR, fname), "r", encoding="utf-8") as f:
                     apps.append(json.load(f))
             except Exception:
                 continue
@@ -6384,7 +6384,7 @@ def _save_application(app_data: dict) -> str:
         app_data["app_id"] = app_id
 
     filepath = _app_file_path(app_id)
-    with open(filepath, "w") as f:
+    with open(filepath, "w", encoding="utf-8") as f:
         json.dump(app_data, f, indent=2, default=str)
     return app_id
 
@@ -6474,7 +6474,7 @@ async def get_application(app_id: str):
     filepath = _app_file_path(app_id)
     if not os.path.exists(filepath):
         raise HTTPException(status_code=404, detail="Application not found.")
-    with open(filepath, "r") as f:
+    with open(filepath, "r", encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -6485,7 +6485,7 @@ async def update_application(app_id: str, update: ApplicationUpdate):
     if not os.path.exists(filepath):
         raise HTTPException(status_code=404, detail="Application not found.")
 
-    with open(filepath, "r") as f:
+    with open(filepath, "r", encoding="utf-8") as f:
         app_data = json.load(f)
 
     if update.status:
@@ -6507,7 +6507,7 @@ async def update_application(app_id: str, update: ApplicationUpdate):
     if update.cover_letter is not None:
         app_data["cover_letter"] = update.cover_letter
 
-    with open(filepath, "w") as f:
+    with open(filepath, "w", encoding="utf-8") as f:
         json.dump(app_data, f, indent=2, default=str)
 
     return {"message": "Application updated.", "application": app_data}

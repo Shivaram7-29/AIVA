@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion as Motion, AnimatePresence } from 'framer-motion';
 import {
   Briefcase, Building2, MapPin, ExternalLink, RefreshCw, Trash2, Loader2,
   AlertCircle, ChevronDown, ChevronUp, Clock, Bookmark, Send, FileText,
@@ -99,7 +99,7 @@ const AppCard = ({ app, onUpdate, onDelete }) => {
 
       <AnimatePresence>
         {expanded && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+          <Motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
             <div className="px-5 pb-5 pt-1 space-y-3" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
               {app.match_summary && <p className="text-[13px] text-white/60 leading-relaxed">{app.match_summary}</p>}
               {app.matched_skills?.length > 0 && (
@@ -127,7 +127,7 @@ const AppCard = ({ app, onUpdate, onDelete }) => {
                 </div>
               )}
             </div>
-          </motion.div>
+          </Motion.div>
         )}
       </AnimatePresence>
 
@@ -246,7 +246,7 @@ const ApplicationTracker = () => {
       {/* Error */}
       <AnimatePresence>
         {error && (
-          <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="rounded-xl p-4 flex items-start gap-3" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)' }}>
+          <Motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} className="rounded-xl p-4 flex items-start gap-3" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.1)' }}>
             <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: 'rgba(255,255,255,0.06)' }}>
               <AlertCircle className="w-4 h-4 text-white/70" strokeWidth={2} />
             </div>
@@ -257,7 +257,7 @@ const ApplicationTracker = () => {
                 <RefreshCw className="w-3 h-3" strokeWidth={2} /> Try again
               </button>
             </div>
-          </motion.div>
+          </Motion.div>
         )}
       </AnimatePresence>
 
@@ -273,9 +273,9 @@ const ApplicationTracker = () => {
       {!isLoading && filteredApps.length > 0 && (
         <div className="space-y-3">
           {filteredApps.map((app, i) => (
-            <motion.div key={app.app_id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.02, duration: 0.25 }}>
+            <Motion.div key={app.app_id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.02, duration: 0.25 }}>
               <AppCard app={app} onUpdate={handleUpdate} onDelete={handleDelete} />
-            </motion.div>
+            </Motion.div>
           ))}
         </div>
       )}

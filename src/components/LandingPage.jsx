@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion as Motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { Menu, X, ArrowRight } from 'lucide-react';
 
@@ -42,19 +42,23 @@ const INITIAL_DELAY = 0.2; // 200ms
 const CHAR_DURATION = 0.5; // 500ms
 
 const AnimatedHeading = ({ text, className }) => {
-  const lines = useMemo(() => text.split('\n'), [text]);
+  const linesWithOffsets = useMemo(() => {
+    const rawLines = text.split('\n');
+    return rawLines.map((line, lineIdx) => ({
+      line,
+      offset: rawLines.slice(0, lineIdx).reduce((sum, prev) => sum + prev.length, 0),
+    }));
+  }, [text]);
 
-  let charIndex = 0;
   return (
     <h1 className={className} aria-label={text.replace(/\n/g, ' ')}>
-      {lines.map((line, lineIdx) => (
+      {linesWithOffsets.map(({ line, offset }, lineIdx) => (
         <span key={lineIdx} className="block">
           {line.split('').map((ch, i) => {
             const isSpace = ch === ' ';
-            const delay = INITIAL_DELAY + charIndex * CHAR_DELAY;
-            charIndex += 1;
+            const delay = INITIAL_DELAY + (offset + i) * CHAR_DELAY;
             return (
-              <motion.span
+              <Motion.span
                 key={`${lineIdx}-${i}`}
                 initial={{ opacity: 0, x: -18 }}
                 animate={{ opacity: 1, x: 0 }}
@@ -68,7 +72,7 @@ const AnimatedHeading = ({ text, className }) => {
                 aria-hidden="true"
               >
                 {isSpace ? '\u00A0' : ch}
-              </motion.span>
+              </Motion.span>
             );
           })}
         </span>
@@ -171,7 +175,7 @@ const LandingPage = () => {
         {/* Mobile dropdown */}
         <AnimatePresence>
           {mobileNavOpen && (
-            <motion.div
+            <Motion.div
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
@@ -196,7 +200,7 @@ const LandingPage = () => {
               >
                 Get Started
               </button>
-            </motion.div>
+            </Motion.div>
           )}
         </AnimatePresence>
       </div>
@@ -212,17 +216,17 @@ const LandingPage = () => {
             />
 
             {/* Subheading — fades in around 800ms, duration 1000ms */}
-            <motion.p
+            <Motion.p
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 1, delay: 0.8, ease: 'easeOut' }}
               className="text-base md:text-lg text-gray-300 mb-5 mt-5 max-w-xl"
             >
               {HERO_SUBTITLE}
-            </motion.p>
+            </Motion.p>
 
             {/* Buttons — fade in around 1200ms */}
-            <motion.div
+            <Motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 1.2, ease: 'easeOut' }}
@@ -241,12 +245,12 @@ const LandingPage = () => {
               >
                 Explore Jobs
               </button>
-            </motion.div>
+            </Motion.div>
           </div>
 
           {/* Right — glass tag, bottom-aligned (desktop) */}
           <div className="hidden lg:flex justify-end">
-            <motion.div
+            <Motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.8, delay: 1.4, ease: 'easeOut' }}
@@ -255,12 +259,12 @@ const LandingPage = () => {
               <p className="text-lg md:text-xl lg:text-2xl font-light text-white">
                 {RIGHT_TAG}
               </p>
-            </motion.div>
+            </Motion.div>
           </div>
         </div>
 
         {/* Mobile — right tag below main content */}
-        <motion.div
+        <Motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.8, delay: 1.4, ease: 'easeOut' }}
@@ -269,7 +273,7 @@ const LandingPage = () => {
           <div className="liquid-glass border border-white/20 px-6 py-3 rounded-xl inline-block">
             <p className="text-lg md:text-xl font-light text-white">{RIGHT_TAG}</p>
           </div>
-        </motion.div>
+        </Motion.div>
       </div>
     </section>
   );
