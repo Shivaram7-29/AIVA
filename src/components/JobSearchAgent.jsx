@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion as Motion, AnimatePresence } from 'framer-motion';
 import {
   Upload as UploadIcon,
   FileText,
@@ -98,23 +98,26 @@ const CandidateProfileCard = ({ profile }) => {
       </button>
       <AnimatePresence>
         {expanded && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+          <Motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
             <div className="px-5 pb-5 pt-1 space-y-4">
-              {profileSkills.map(({ label, icon: Icon, items }) => (
-                items.length > 0 && (
-                  <div key={label}>
-                    <div className="flex items-center gap-2 mb-2">
-                      <Icon className="w-4 h-4 text-white/40" strokeWidth={1.5} />
-                      <span className="text-[11px] font-medium text-white/40 uppercase tracking-wider">{label}</span>
+              {profileSkills.map(({ label, icon, items }) => {
+                const Icon = icon;
+                return (
+                  items.length > 0 && (
+                    <div key={label}>
+                      <div className="flex items-center gap-2 mb-2">
+                        <Icon className="w-4 h-4 text-white/40" strokeWidth={1.5} />
+                        <span className="text-[11px] font-medium text-white/40 uppercase tracking-wider">{label}</span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 ml-6">
+                        {items.map((s, i) => <span key={i} className="skill-pill">{s}</span>)}
+                      </div>
                     </div>
-                    <div className="flex flex-wrap gap-1.5 ml-6">
-                      {items.map((s, i) => <span key={i} className="skill-pill">{s}</span>)}
-                    </div>
-                  </div>
-                )
-              ))}
+                  )
+                );
+              })}
             </div>
-          </motion.div>
+          </Motion.div>
         )}
       </AnimatePresence>
     </div>
@@ -136,7 +139,7 @@ const JobCard = ({ job, onApply }) => {
   const salary = formatSalary(job.salary_min, job.salary_max);
 
   return (
-    <motion.div layout className="vex-card overflow-hidden">
+    <Motion.div layout className="vex-card overflow-hidden">
       <div className="px-5 py-5">
         <div className="flex items-start justify-between gap-4">
           <div className="flex-1 min-w-0">
@@ -177,7 +180,7 @@ const JobCard = ({ job, onApply }) => {
 
       <AnimatePresence>
         {expanded && (
-          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+          <Motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
             <div className="px-5 pb-5 pt-1 space-y-3" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
               {job.experience_match && (
                 <div className="flex items-center gap-2">
@@ -216,7 +219,7 @@ const JobCard = ({ job, onApply }) => {
                 </div>
               )}
             </div>
-          </motion.div>
+          </Motion.div>
         )}
       </AnimatePresence>
 
@@ -243,7 +246,7 @@ const JobCard = ({ job, onApply }) => {
           Apply
         </button>
       </div>
-    </motion.div>
+    </Motion.div>
   );
 };
 
@@ -363,12 +366,12 @@ const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
   };
 
   return (
-    <motion.div
+    <Motion.div
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
       className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={(e) => e.target === e.currentTarget && step !== 'confirming' && onClose()}
     >
-      <motion.div
+      <Motion.div
         initial={{ scale: 0.96, y: 16 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.96, y: 16 }}
         className="w-full max-w-[640px] rounded-2xl overflow-hidden max-h-[90vh] flex flex-col"
         style={{ background: '#111114', border: '1px solid rgba(255,255,255,0.1)' }}
@@ -543,9 +546,9 @@ const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
           )}
           {step === 'done' && (
             <div className="flex flex-col items-center justify-center py-12 gap-4">
-              <motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 200, damping: 18 }} className="w-16 h-16 rounded-full flex items-center justify-center" style={{ background: 'rgba(255,255,255,0.08)' }}>
+              <Motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 200, damping: 18 }} className="w-16 h-16 rounded-full flex items-center justify-center" style={{ background: 'rgba(255,255,255,0.08)' }}>
                 <CheckCircle2 className="w-8 h-8 text-white" strokeWidth={1.5} />
-              </motion.div>
+              </Motion.div>
               <p className="text-[18px] font-medium text-white">Application Saved!</p>
               <p className="text-[13px] text-white/40 text-center max-w-md">Your application to {job.company} for {job.title} has been tracked.</p>
               {job.redirect_url && (
@@ -594,8 +597,8 @@ const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
             <button onClick={onClose} className="vex-btn-primary w-full py-2.5 text-[13px]">Close</button>
           </div>
         )}
-      </motion.div>
-    </motion.div>
+      </Motion.div>
+    </Motion.div>
   );
 };
 
@@ -690,7 +693,7 @@ const JobSearchAgent = () => {
 
       {/* Step 0: Upload */}
       {currentStep === 0 && (
-        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
+        <Motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-[12px] font-medium text-white/40 mb-1.5">Job Location</label>
@@ -729,7 +732,7 @@ const JobSearchAgent = () => {
           </div>
 
           {/* Upload Area */}
-          <motion.div
+          <Motion.div
             onDragOver={handleDragOver} onDragLeave={handleDragLeave} onDrop={handleDrop}
             onClick={() => !file && fileInputRef.current?.click()}
             className="relative rounded-2xl px-8 py-14 text-center cursor-pointer transition-all"
@@ -741,7 +744,7 @@ const JobSearchAgent = () => {
             <input ref={fileInputRef} type="file" accept=".pdf" onChange={handleFileSelect} className="hidden" />
             <AnimatePresence mode="wait">
               {!file ? (
-                <motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-4">
+                <Motion.div key="empty" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-4">
                   <div className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center" style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
                     <UploadIcon className="w-6 h-6 text-white/50" strokeWidth={1.5} />
                   </div>
@@ -749,22 +752,22 @@ const JobSearchAgent = () => {
                     <p className="text-[16px] font-medium text-white">{isDragging ? 'Drop your resume here' : 'Upload your resume'}</p>
                     <p className="text-[13px] text-white/40 mt-1">Drag & drop, or click to browse · PDF only · Max 5MB</p>
                   </div>
-                </motion.div>
+                </Motion.div>
               ) : (
-                <motion.div key="file" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="space-y-3">
+                <Motion.div key="file" initial={{ opacity: 0, scale: 0.95 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} className="space-y-3">
                   <div className="w-14 h-14 mx-auto rounded-2xl flex items-center justify-center" style={{ background: 'rgba(255,255,255,0.06)' }}>
                     <CheckCircle2 className="w-6 h-6 text-white" strokeWidth={1.5} />
                   </div>
                   <p className="text-[15px] font-medium text-white">Resume ready!</p>
                   <p className="text-[12px] text-white/40">{file.name} ({(file.size / 1024).toFixed(1)} KB)</p>
-                </motion.div>
+                </Motion.div>
               )}
             </AnimatePresence>
-          </motion.div>
+          </Motion.div>
 
           <AnimatePresence>
             {file && (
-              <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
+              <Motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="space-y-4">
                 <div className="vex-card p-4 flex items-center gap-4">
                   <div className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: 'rgba(255,255,255,0.06)' }}>
                     <FileText className="w-5 h-5 text-white/60" strokeWidth={1.5} />
@@ -781,10 +784,10 @@ const JobSearchAgent = () => {
                   <Sparkles className="w-4 h-4" strokeWidth={1.5} />
                   Find My Best Jobs
                 </button>
-              </motion.div>
+              </Motion.div>
             )}
           </AnimatePresence>
-        </motion.div>
+        </Motion.div>
       )}
 
       {/* Loading */}
@@ -804,7 +807,7 @@ const JobSearchAgent = () => {
 
       {/* Results */}
       {currentStep === 4 && (
-        <motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
+        <Motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
           <CandidateProfileCard profile={profile} />
 
           {searchQueries.length > 0 && (
@@ -834,9 +837,9 @@ const JobSearchAgent = () => {
           {matchedJobs.length > 0 ? (
             <div className="space-y-3">
               {matchedJobs.map((job, i) => (
-                <motion.div key={job.job_id || i} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04, duration: 0.3 }}>
+                <Motion.div key={job.job_id || i} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04, duration: 0.3 }}>
                   <JobCard job={job} onApply={handleApply} />
-                </motion.div>
+                </Motion.div>
               ))}
             </div>
           ) : (
@@ -859,7 +862,7 @@ const JobSearchAgent = () => {
           </div>
 
           <button onClick={resetAll} className="vex-btn-secondary w-full py-3 text-[13px]">Upload Another Resume</button>
-        </motion.div>
+        </Motion.div>
       )}
 
       {/* How It Works */}

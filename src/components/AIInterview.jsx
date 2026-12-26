@@ -261,7 +261,7 @@ const AIInterview = () => {
   const [flowState, setFlowState] = useState(FLOW.QUESTION_SPEAKING);
   const [role, setRole] = useState('Software Engineer');
   const [type, setType] = useState('Technical');
-  const [interviewer, setInterviewer] = useState('male');
+  const [interviewer] = useState('male');
   const [currentQuestion, setCurrentQuestion] = useState(null);
   const [questionCount, setQuestionCount] = useState(0);
   const [scores, setScores] = useState([]);

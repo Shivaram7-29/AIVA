@@ -1,122 +1,367 @@
 @import "tailwindcss";
 
-/* ============================================================
-   PlacementAI — VEX Cinematic Design System
-   - Landing hero: fullscreen raw video, white typography,
-     liquid-glass navbar, character-by-character animation.
-   - Inner application: dark cinematic workspace, black/near-black
-     background, white text, gray-300/400 secondary, thin white
-     borders, liquid-glass cards, restrained monochrome palette.
-   - Global font: Inter (weights 300;400;500;600).
-   ============================================================ */
+/* ============================================================================
+   PlacementAI (AIVA) — VEX Cinematic Design System
+   Preserved monochrome cool-obsidian & pure-white identity:
+   - Near-black canvases (#000000 / #080808 / #0B0B0B)
+   - Cool-graphite elevated surfaces (#0E0E11 / #111114 / #16161A / #1C1C21)
+   - Pure/cool-white inks (#FFFFFF / #E5E5EA / #C7C7CC / #A1A1A6 / #86868B / #7F7F87)
+   - Restrained mineral semantic status tones tuned for dark obsidian
+   - Hairline translucent borders, liquid-glass sheen, layered depth
+   - Global font: Inter (300;400;500;600) with tabular numerals for metrics
+   ============================================================================ */
+
 @theme {
-  /* VEX dark palette */
+  /* ── Preserved Core Canvases & Derived Obsidian Scale ─────── */
+  --color-obsidian-950: #000000;
+  --color-obsidian-900: #050506;
   --color-canvas-dark: #080808;
   --color-canvas-dark-2: #0B0B0B;
+  --color-surface-sunken: #070709;
+  --color-surface-inset: #0E0E11;
   --color-surface-dark: #111114;
   --color-surface-dark-2: #16161A;
+  --color-surface-dark-3: #1C1C21;
+  --color-surface-elevated: #222228;
+  --color-surface-active: #2A2A32;
 
-  /* Text */
+  /* ── Preserved Text & WCAG-AA Strengthened Ink Scale ───────── */
   --color-ink: #FFFFFF;
   --color-ink-soft: #E5E5EA;
+  --color-ink-secondary: #C7C7CC;
   --color-muted: #A1A1A6;
   --color-muted-2: #86868B;
+  --color-muted-3: #7F7F87;
+  --color-placeholder: #86868B;
+  --color-ink-inverse: #000000;
 
-  /* Borders — thin, subtle */
+  /* ── Borders — Hairline translucent white scale ───────────── */
+  --color-line-strong: rgba(255, 255, 255, 0.24);
+  --color-line-hover: rgba(255, 255, 255, 0.18);
   --color-line: rgba(255, 255, 255, 0.12);
   --color-line-soft: rgba(255, 255, 255, 0.08);
   --color-line-faint: rgba(255, 255, 255, 0.06);
+  --color-line-hairline: rgba(255, 255, 255, 0.045);
 
-  /* Inter is the global font (per VEX spec) */
+  /* ── Glass Opacity Scale ──────────────────────────────────── */
+  --color-glass-1: rgba(255, 255, 255, 0.025);
+  --color-glass-2: rgba(255, 255, 255, 0.04);
+  --color-glass-3: rgba(255, 255, 255, 0.06);
+  --color-glass-4: rgba(255, 255, 255, 0.09);
+  --color-glass-5: rgba(255, 255, 255, 0.13);
+
+  /* ── Semantic Status Palette (restrained mineral tones) ─────
+     All foregrounds exceed 7:1 contrast on #080808 and #111114
+     and harmonize with VEX monochrome + cool-slate 3D lighting. */
+  --color-success: #78C6A3;
+  --color-success-soft: rgba(120, 198, 163, 0.1);
+  --color-success-border: rgba(120, 198, 163, 0.28);
+
+  --color-warning: #E2B86B;
+  --color-warning-soft: rgba(226, 184, 107, 0.1);
+  --color-warning-border: rgba(226, 184, 107, 0.28);
+
+  --color-error: #E58A8A;
+  --color-error-soft: rgba(229, 138, 138, 0.1);
+  --color-error-border: rgba(229, 138, 138, 0.28);
+
+  --color-info: #93B8F0;
+  --color-info-soft: rgba(147, 184, 240, 0.1);
+  --color-info-border: rgba(147, 184, 240, 0.28);
+
+  /* ── Font Stack (preserved Inter spec) ────────────────────── */
   --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue",
     "Segoe UI", Roboto, Arial, sans-serif;
 }
 
+/* Safe animated angle property for rotating conic border beams */
+@property --vex-beam-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+/* Safe gradient color-interpolation fallback (modern-web-guidance) */
 :root {
-  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue",
-    "Segoe UI", Roboto, Arial, sans-serif;
+  --in-oklab: ;
+}
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --in-oklab: in oklab;
+  }
+}
+
+:root {
+  color-scheme: dark;
+  font-family: var(--font-sans);
   line-height: 1.55;
   font-weight: 400;
-  color: #FFFFFF;
-  background-color: #080808;
+  color: var(--color-ink);
+  background-color: var(--color-canvas-dark);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   font-feature-settings: "cv11", "ss01", "ss03";
+
+  /* ── Semantic Surfaces & Scrims ───────────────────────────── */
+  --vex-bg-canvas: var(--color-canvas-dark);
+  --vex-bg-sidebar: rgba(11, 11, 11, 0.88);
+  --vex-bg-topbar: rgba(8, 8, 8, 0.78);
+  --vex-bg-overlay: rgba(0, 0, 0, 0.72);
+  --vex-bg-modal: linear-gradient(
+    180deg var(--in-oklab),
+    #18181D 0%,
+    #111114 100%
+  );
+  --vex-bg-glass-dark: rgba(6, 6, 8, 0.56);
+  --vex-bg-disabled: rgba(255, 255, 255, 0.03);
+  --vex-ink-disabled: rgba(255, 255, 255, 0.38);
+
+  /* ── Subtle Monochrome Gradients & Ambient Glows ──────────── */
+  --vex-gradient-surface: linear-gradient(
+    180deg var(--in-oklab),
+    rgba(255, 255, 255, 0.045) 0%,
+    rgba(255, 255, 255, 0.018) 100%
+  );
+  --vex-gradient-surface-hover: linear-gradient(
+    180deg var(--in-oklab),
+    rgba(255, 255, 255, 0.068) 0%,
+    rgba(255, 255, 255, 0.025) 100%
+  );
+  --vex-gradient-solid-card: linear-gradient(
+    180deg var(--in-oklab),
+    #141418 0%,
+    #101013 100%
+  );
+  --vex-gradient-cta-primary: linear-gradient(
+    180deg var(--in-oklab),
+    #FFFFFF 0%,
+    #ECECF0 100%
+  );
+  --vex-gradient-glass-rim: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.32) 0%,
+    rgba(255, 255, 255, 0.1) 22%,
+    rgba(255, 255, 255, 0.02) 48%,
+    rgba(255, 255, 255, 0.02) 62%,
+    rgba(255, 255, 255, 0.1) 82%,
+    rgba(255, 255, 255, 0.28) 100%
+  );
+  --vex-gradient-ambient:
+    radial-gradient(
+      65% 42% at 50% -6%,
+      rgba(255, 255, 255, 0.055) 0%,
+      rgba(255, 255, 255, 0.018) 38%,
+      transparent 72%
+    ),
+    radial-gradient(
+      40% 34% at 88% 8%,
+      rgba(196, 212, 255, 0.024) 0%,
+      transparent 68%
+    );
+  --vex-gradient-login-vignette:
+    radial-gradient(
+      ellipse 68% 58% at 50% 42%,
+      rgba(28, 28, 33, 0.62) 0%,
+      rgba(12, 12, 14, 0.85) 48%,
+      #000000 84%
+    ),
+    radial-gradient(
+      ellipse 45% 28% at 50% 0%,
+      rgba(255, 255, 255, 0.055) 0%,
+      transparent 70%
+    );
+
+  /* ── Focus Ring & Hairline Tokens (WCAG 1.4.11 >= 3:1) ────── */
+  --vex-focus-color: rgba(255, 255, 255, 0.56);
+  --vex-focus-ring: 0 0 0 3px rgba(255, 255, 255, 0.14);
+  --vex-focus-border: rgba(255, 255, 255, 0.42);
+  --vex-border-input: rgba(255, 255, 255, 0.14);
+  --vex-border-input-hover: rgba(255, 255, 255, 0.24);
+  --vex-border-toggle-off: rgba(255, 255, 255, 0.24);
+  --vex-bg-toggle-off: rgba(255, 255, 255, 0.16);
+
+  /* ── Multi-Layered Elevation Shadows ──────────────────────── */
+  --vex-shadow-inset-top: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --vex-shadow-xs:
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --vex-shadow-sm:
+    0 2px 6px rgba(0, 0, 0, 0.38),
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --vex-shadow-md:
+    0 10px 28px -8px rgba(0, 0, 0, 0.58),
+    0 2px 8px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --vex-shadow-card-hover:
+    0 16px 38px -12px rgba(0, 0, 0, 0.7),
+    0 4px 12px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --vex-shadow-lg:
+    0 22px 52px -14px rgba(0, 0, 0, 0.78),
+    0 6px 18px rgba(0, 0, 0, 0.48),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --vex-shadow-modal:
+    0 32px 80px -16px rgba(0, 0, 0, 0.88),
+    0 10px 26px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --vex-shadow-btn-primary:
+    0 1px 2px rgba(0, 0, 0, 0.42),
+    0 6px 20px -6px rgba(255, 255, 255, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --vex-shadow-btn-primary-hover:
+    0 2px 4px rgba(0, 0, 0, 0.45),
+    0 10px 26px -6px rgba(255, 255, 255, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+  --vex-shadow-input-focus:
+    0 0 0 3px rgba(255, 255, 255, 0.1),
+    0 2px 8px rgba(0, 0, 0, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+  /* ── Blur Stops ───────────────────────────────────────────── */
+  --vex-blur-xs: 6px;
+  --vex-blur-sm: 12px;
+  --vex-blur-md: 18px;
+  --vex-blur-lg: 24px;
+
+  /* ── Typography Scale ─────────────────────────────────────── */
+  --vex-text-display: clamp(2rem, 4vw, 2.75rem);
+  --vex-text-page: clamp(1.625rem, 2.6vw, 2rem);
+  --vex-text-section: 1.125rem;
+  --vex-text-card: 0.9375rem;
+  --vex-text-body: 0.875rem;
+  --vex-text-body-sm: 0.8125rem;
+  --vex-text-label: 0.75rem;
+  --vex-text-caption: 0.75rem;
+  --vex-text-kicker: 0.6875rem;
+  --vex-text-stat: 2rem;
+
+  --vex-tracking-display: -0.032em;
+  --vex-tracking-tight: -0.018em;
+  --vex-tracking-kicker: 0.12em;
+
+  --vex-leading-tight: 1.15;
+  --vex-leading-snug: 1.3;
+  --vex-leading-normal: 1.55;
+  --vex-leading-relaxed: 1.62;
+
+  /* ── Radius Scale (namespaced so Tailwind defaults stay intact) */
+  --vex-radius-xs: 6px;
+  --vex-radius-sm: 8px;
+  --vex-radius-md: 10px;
+  --vex-radius-lg: 12px;
+  --vex-radius-xl: 16px;
+  --vex-radius-2xl: 20px;
+  --vex-radius-pill: 9999px;
+
+  /* ── Layout & Spacing Rhythm ──────────────────────────────── */
+  --vex-sidebar-w: 260px;
+  --vex-topbar-h: 64px;
+  --vex-space-card: 20px;
+  --vex-space-card-lg: 28px;
+  --vex-space-section: 40px;
+
+  /* ── Motion Curves & Timing (aligned with src/lib/motion.js) */
+  --vex-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --vex-ease-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --vex-duration-fast: 150ms;
+  --vex-duration-base: 220ms;
+  --vex-duration-slow: 360ms;
 }
 
-body {
-  margin: 0;
-  display: block;
-  min-width: 320px;
-  min-height: 100vh;
-  background-color: #080808;
-  color: #FFFFFF;
-  font-family: "Inter", sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+/* ============================================================================
+   BASE LAYER — Keeps cascade below @layer components and @layer utilities
+   ============================================================================ */
+@layer base {
+  html {
+    background-color: var(--color-canvas-dark);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+  }
+
+  body {
+    margin: 0;
+    display: block;
+    min-width: 320px;
+    min-height: 100vh;
+    background-color: var(--color-canvas-dark);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  #root {
+    width: 100%;
+  }
+
+  /* Smooth, compositor-friendly transitions for native interactive elements */
+  button,
+  a,
+  input,
+  textarea,
+  select {
+    transition:
+      background-color var(--vex-duration-base) var(--vex-ease-standard),
+      border-color var(--vex-duration-base) var(--vex-ease-standard),
+      color var(--vex-duration-base) var(--vex-ease-standard),
+      box-shadow var(--vex-duration-base) var(--vex-ease-standard),
+      opacity var(--vex-duration-fast) ease,
+      transform var(--vex-duration-fast) var(--vex-ease-snappy);
+  }
+
+  /* Text selection */
+  ::selection {
+    background: rgba(255, 255, 255, 0.22);
+    color: var(--color-ink);
+  }
+
+  /* High-contrast keyboard focus ring (WCAG 1.4.11) */
+  :focus-visible {
+    outline: 2px solid var(--vex-focus-color);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  /* Subtle dark scrollbar */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.12);
+    border-radius: var(--vex-radius-pill);
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.24);
+    background-clip: padding-box;
+  }
+
+  /* Native select option styling on dark surfaces */
+  select option {
+    background-color: var(--color-surface-dark);
+    color: var(--color-ink);
+  }
 }
 
-#root {
-  width: 100%;
-}
-
-/* ── Scrollbar (dark) ───────────────────────────────────────── */
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 999px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.2);
-  background-clip: padding-box;
-}
-
-/* Smooth, premium transitions for everything interactive */
-button,
-a,
-input,
-textarea,
-select {
-  transition: background-color 0.2s ease, border-color 0.2s ease,
-    color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease,
-    opacity 0.2s ease;
-}
-
-/* Selection color */
-::selection {
-  background: rgba(255, 255, 255, 0.2);
-  color: #FFFFFF;
-}
-
-/* Focus ring — subtle white */
-:focus-visible {
-  outline: 2px solid rgba(255, 255, 255, 0.4);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-/* ─────────────────────────────────────────────────────────────
-   LIQUID GLASS — VEX hero spec (exact)
-   Use on: landing navbar, hero secondary button, hero right tag,
-   AI Interview floating controls, modals, sidebar. Keep SUBTLE.
-   ───────────────────────────────────────────────────────────── */
+/* ============================================================================
+   LIQUID GLASS — Kept unlayered so LandingPage's `border border-white/20`
+   never draws a doubled border over the gradient-mask rim.
+   ============================================================================ */
 .liquid-glass {
-  background: rgba(0, 0, 0, 0.4);
+  background: var(--vex-bg-glass-dark);
   background-blend-mode: luminosity;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(var(--vex-blur-sm)) saturate(125%);
+  -webkit-backdrop-filter: blur(var(--vex-blur-sm)) saturate(125%);
   border: none;
-  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.1);
+  box-shadow: var(--vex-shadow-lg);
   position: relative;
   overflow: hidden;
 }
@@ -126,16 +371,8 @@ select {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  padding: 1.4px;
-  background: linear-gradient(
-    180deg,
-    rgba(255, 255, 255, 0.3) 0%,
-    rgba(255, 255, 255, 0.1) 20%,
-    rgba(255, 255, 255, 0) 40%,
-    rgba(255, 255, 255, 0) 60%,
-    rgba(255, 255, 255, 0.1) 80%,
-    rgba(255, 255, 255, 0.3) 100%
-  );
+  padding: 1.25px;
+  background: var(--vex-gradient-glass-rim);
   -webkit-mask:
     linear-gradient(#fff 0 0) content-box,
     linear-gradient(#fff 0 0);
@@ -144,207 +381,1236 @@ select {
   pointer-events: none;
 }
 
-/* ── VEX card — dark glass surface used across inner pages ──── */
-.vex-card {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  transition: border-color 0.25s ease, transform 0.25s ease, background 0.25s ease;
-}
-.vex-card:hover {
-  border-color: rgba(255, 255, 255, 0.15);
-  transform: translateY(-2px);
+/* ============================================================================
+   COMPONENTS LAYER — Utility classes can cleanly override spacing/sizes/type
+   ============================================================================ */
+@layer components {
+  /* ── Surface Elevation Layers ─────────────────────────────── */
+  .vex-surface-canvas {
+    background-color: var(--vex-bg-canvas);
+  }
+
+  .vex-ambient-backdrop {
+    background-image: var(--vex-gradient-ambient);
+    pointer-events: none;
+  }
+
+  .vex-login-backdrop {
+    background-color: var(--color-obsidian-950);
+    background-image: var(--vex-gradient-login-vignette);
+    pointer-events: none;
+  }
+
+  .vex-sidebar {
+    width: var(--vex-sidebar-w);
+    background: var(--vex-bg-sidebar);
+    backdrop-filter: blur(var(--vex-blur-lg));
+    -webkit-backdrop-filter: blur(var(--vex-blur-lg));
+    border-right: 1px solid var(--color-line-soft);
+    box-shadow: 12px 0 36px -20px rgba(0, 0, 0, 0.75);
+    transition: transform var(--vex-duration-slow) var(--vex-ease-standard);
+  }
+
+  .vex-topbar {
+    height: var(--vex-topbar-h);
+    background: var(--vex-bg-topbar);
+    backdrop-filter: blur(var(--vex-blur-lg));
+    -webkit-backdrop-filter: blur(var(--vex-blur-lg));
+    border-bottom: 1px solid var(--color-line-soft);
+  }
+
+  .vex-sidebar-brand {
+    height: var(--vex-topbar-h);
+  }
+
+  .vex-banner {
+    border-radius: var(--vex-radius-lg);
+    box-shadow: var(--vex-shadow-sm);
+  }
+
+  .vex-surface-overlay {
+    background: var(--vex-bg-modal);
+    border: 1px solid var(--color-line);
+    border-radius: var(--vex-radius-2xl);
+    box-shadow: var(--vex-shadow-modal);
+  }
+
+  /* ── Typography Standards ─────────────────────────────────── */
+  .kicker {
+    display: inline-block;
+    font-size: var(--vex-text-kicker);
+    font-weight: 500;
+    color: var(--color-muted-2);
+    text-transform: uppercase;
+    letter-spacing: var(--vex-tracking-kicker);
+    line-height: 1.25;
+  }
+
+  .vex-display {
+    font-size: var(--vex-text-display);
+    font-weight: 400;
+    letter-spacing: var(--vex-tracking-display);
+    line-height: var(--vex-leading-tight);
+    color: var(--color-ink);
+  }
+
+  .vex-page-title {
+    font-size: var(--vex-text-page);
+    font-weight: 400;
+    letter-spacing: var(--vex-tracking-display);
+    line-height: var(--vex-leading-tight);
+    color: var(--color-ink);
+  }
+
+  .vex-section-title {
+    font-size: var(--vex-text-section);
+    font-weight: 500;
+    letter-spacing: var(--vex-tracking-tight);
+    line-height: var(--vex-leading-snug);
+    color: var(--color-ink);
+  }
+
+  .vex-card-title {
+    font-size: var(--vex-text-card);
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    line-height: var(--vex-leading-snug);
+    color: var(--color-ink);
+  }
+
+  .vex-body {
+    font-size: var(--vex-text-body);
+    line-height: var(--vex-leading-normal);
+    color: var(--color-ink-soft);
+  }
+
+  .vex-body-muted {
+    font-size: var(--vex-text-body-sm);
+    line-height: var(--vex-leading-relaxed);
+    color: var(--color-muted);
+  }
+
+  .vex-caption {
+    font-size: var(--vex-text-caption);
+    line-height: 1.45;
+    color: var(--color-muted-2);
+  }
+
+  .vex-stat-value {
+    font-size: var(--vex-text-stat);
+    font-weight: 400;
+    letter-spacing: -0.025em;
+    line-height: 1;
+    color: var(--color-ink);
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  .vex-tabular {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
+
+  /* ── Cards — Glass, Solid, Inset & Interactive ────────────── */
+  .vex-card {
+    background: var(--vex-gradient-surface);
+    border: 1px solid var(--color-line-soft);
+    border-radius: var(--vex-radius-xl);
+    backdrop-filter: blur(var(--vex-blur-sm));
+    -webkit-backdrop-filter: blur(var(--vex-blur-sm));
+    box-shadow: var(--vex-shadow-sm);
+    transition:
+      border-color var(--vex-duration-base) var(--vex-ease-standard),
+      background var(--vex-duration-base) var(--vex-ease-standard),
+      box-shadow var(--vex-duration-base) var(--vex-ease-standard),
+      transform var(--vex-duration-base) var(--vex-ease-standard);
+  }
+  .vex-card:hover {
+    background: var(--vex-gradient-surface-hover);
+    border-color: var(--color-line-hover);
+    box-shadow: var(--vex-shadow-card-hover);
+    transform: translateY(-2px);
+  }
+
+  .vex-card-static {
+    background: var(--vex-gradient-surface);
+    border: 1px solid var(--color-line-soft);
+    border-radius: var(--vex-radius-xl);
+    backdrop-filter: blur(var(--vex-blur-sm));
+    -webkit-backdrop-filter: blur(var(--vex-blur-sm));
+    box-shadow: var(--vex-shadow-sm);
+  }
+
+  .vex-card-solid {
+    background: var(--vex-gradient-solid-card);
+    border: 1px solid var(--color-line-soft);
+    border-radius: var(--vex-radius-xl);
+    box-shadow: var(--vex-shadow-md);
+    transition:
+      border-color var(--vex-duration-base) var(--vex-ease-standard),
+      box-shadow var(--vex-duration-base) var(--vex-ease-standard),
+      transform var(--vex-duration-base) var(--vex-ease-standard);
+  }
+  .vex-card-solid:hover {
+    border-color: var(--color-line-hover);
+    box-shadow: var(--vex-shadow-card-hover);
+  }
+
+  .vex-card-inset {
+    background: var(--color-surface-inset);
+    border: 1px solid var(--color-line-faint);
+    border-radius: var(--vex-radius-lg);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  }
+
+  .vex-icon-well {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--color-line-soft);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  .vex-divider {
+    border-color: var(--color-line-soft);
+  }
+
+  /* ── Form Inputs, Textareas, Selects & Labels ─────────────── */
+  .vex-label {
+    display: block;
+    font-size: var(--vex-text-label);
+    font-weight: 500;
+    color: var(--color-muted);
+    letter-spacing: 0.005em;
+    margin-bottom: 6px;
+  }
+
+  .vex-helper-text {
+    font-size: var(--vex-text-caption);
+    color: var(--color-muted-2);
+    line-height: 1.45;
+  }
+
+  .vex-field-error {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--vex-text-caption);
+    font-weight: 500;
+    color: var(--color-error);
+    line-height: 1.4;
+  }
+
+  .vex-input,
+  .vex-textarea,
+  .vex-select {
+    width: 100%;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--vex-border-input);
+    border-radius: var(--vex-radius-lg);
+    color: var(--color-ink);
+    padding: 11px 14px;
+    font-size: var(--vex-text-body);
+    line-height: 1.45;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.32);
+  }
+  .vex-input::placeholder,
+  .vex-textarea::placeholder {
+    color: var(--color-placeholder);
+  }
+  .vex-input:hover:not(:disabled),
+  .vex-textarea:hover:not(:disabled),
+  .vex-select:hover:not(:disabled) {
+    border-color: var(--vex-border-input-hover);
+    background: rgba(255, 255, 255, 0.055);
+  }
+  .vex-input:focus-visible,
+  .vex-textarea:focus-visible,
+  .vex-select:focus-visible {
+    outline: none;
+    border-color: var(--vex-focus-border);
+    background: rgba(255, 255, 255, 0.068);
+    box-shadow: var(--vex-shadow-input-focus);
+  }
+  .vex-input:disabled,
+  .vex-textarea:disabled,
+  .vex-select:disabled {
+    background: var(--vex-bg-disabled);
+    border-color: var(--color-line-faint);
+    color: var(--vex-ink-disabled);
+    cursor: not-allowed;
+  }
+  .vex-input[aria-invalid="true"],
+  .vex-textarea[aria-invalid="true"],
+  .vex-select[aria-invalid="true"] {
+    border-color: var(--color-error-border);
+    box-shadow: 0 0 0 3px rgba(229, 138, 138, 0.12);
+  }
+
+  .vex-input-icon-left {
+    padding-left: 40px;
+  }
+  .vex-input-icon-right {
+    padding-right: 40px;
+  }
+
+  /* ── Buttons — Consistent States (default/hover/active/focus/disabled) */
+  .vex-btn-primary,
+  .vex-btn-pill-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: var(--vex-gradient-cta-primary);
+    color: var(--color-ink-inverse);
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    border-radius: var(--vex-radius-md);
+    padding: 11px 22px;
+    font-weight: 500;
+    font-size: var(--vex-text-body);
+    line-height: 1.2;
+    cursor: pointer;
+    box-shadow: var(--vex-shadow-btn-primary);
+  }
+  .vex-btn-pill-primary {
+    border-radius: var(--vex-radius-pill);
+  }
+  .vex-btn-primary:hover:not(:disabled),
+  .vex-btn-pill-primary:hover:not(:disabled) {
+    background: #FFFFFF;
+    box-shadow: var(--vex-shadow-btn-primary-hover);
+    transform: translateY(-1px);
+  }
+  .vex-btn-primary:active:not(:disabled),
+  .vex-btn-pill-primary:active:not(:disabled) {
+    transform: translateY(0) scale(0.98);
+    box-shadow: var(--vex-shadow-xs);
+  }
+  .vex-btn-primary:focus-visible,
+  .vex-btn-pill-primary:focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+    box-shadow: var(--vex-shadow-btn-primary), var(--vex-focus-ring);
+  }
+  .vex-btn-primary:disabled,
+  .vex-btn-pill-primary:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+
+  .vex-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--color-ink);
+    border: 1px solid var(--color-line);
+    border-radius: var(--vex-radius-md);
+    padding: 11px 20px;
+    font-weight: 500;
+    font-size: var(--vex-text-body);
+    line-height: 1.2;
+    cursor: pointer;
+    box-shadow: var(--vex-shadow-xs);
+  }
+  .vex-btn-secondary:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.075);
+    border-color: var(--color-line-strong);
+    box-shadow: var(--vex-shadow-sm);
+    transform: translateY(-1px);
+  }
+  .vex-btn-secondary:active:not(:disabled) {
+    background: rgba(255, 255, 255, 0.05);
+    transform: translateY(0) scale(0.98);
+  }
+  .vex-btn-secondary:focus-visible {
+    outline: 2px solid var(--vex-focus-color);
+    outline-offset: 2px;
+  }
+  .vex-btn-secondary:disabled {
+    background: var(--vex-bg-disabled);
+    border-color: var(--color-line-faint);
+    color: var(--vex-ink-disabled);
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+  }
+
+  .vex-btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: transparent;
+    color: var(--color-muted);
+    border: 1px solid transparent;
+    border-radius: var(--vex-radius-md);
+    padding: 8px 12px;
+    font-weight: 500;
+    font-size: var(--vex-text-body-sm);
+    line-height: 1.2;
+    cursor: pointer;
+  }
+  .vex-btn-ghost:hover:not(:disabled) {
+    color: var(--color-ink);
+    background: rgba(255, 255, 255, 0.06);
+  }
+  .vex-btn-ghost:active:not(:disabled) {
+    background: rgba(255, 255, 255, 0.09);
+    transform: scale(0.98);
+  }
+  .vex-btn-ghost:disabled {
+    color: var(--vex-ink-disabled);
+    cursor: not-allowed;
+  }
+
+  .vex-btn-danger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: var(--color-error-soft);
+    color: var(--color-error);
+    border: 1px solid var(--color-error-border);
+    border-radius: var(--vex-radius-md);
+    padding: 10px 18px;
+    font-weight: 500;
+    font-size: var(--vex-text-body-sm);
+    line-height: 1.2;
+    cursor: pointer;
+  }
+  .vex-btn-danger:hover:not(:disabled) {
+    background: rgba(229, 138, 138, 0.16);
+    border-color: rgba(229, 138, 138, 0.42);
+    transform: translateY(-1px);
+  }
+  .vex-btn-danger:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+  .vex-btn-danger:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .vex-btn-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    color: var(--color-muted);
+    border: 1px solid transparent;
+    border-radius: var(--vex-radius-sm);
+    padding: 6px;
+    cursor: pointer;
+  }
+  .vex-btn-icon:hover:not(:disabled) {
+    color: var(--color-ink);
+    background: rgba(255, 255, 255, 0.07);
+    border-color: var(--color-line-soft);
+  }
+  .vex-btn-icon:active:not(:disabled) {
+    transform: scale(0.94);
+  }
+  .vex-btn-icon:disabled {
+    color: var(--vex-ink-disabled);
+    cursor: not-allowed;
+  }
+
+  /* ── Badges & Semantic Status Pills ───────────────────────── */
+  .vex-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px;
+    border-radius: var(--vex-radius-pill);
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.35;
+    letter-spacing: 0.01em;
+    border: 1px solid transparent;
+    white-space: nowrap;
+  }
+  .vex-badge-neutral {
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--color-ink-soft);
+    border-color: var(--color-line-soft);
+  }
+  .vex-badge-success {
+    background: var(--color-success-soft);
+    color: var(--color-success);
+    border-color: var(--color-success-border);
+  }
+  .vex-badge-warning {
+    background: var(--color-warning-soft);
+    color: var(--color-warning);
+    border-color: var(--color-warning-border);
+  }
+  .vex-badge-error {
+    background: var(--color-error-soft);
+    color: var(--color-error);
+    border-color: var(--color-error-border);
+  }
+  .vex-badge-info {
+    background: var(--color-info-soft);
+    color: var(--color-info);
+    border-color: var(--color-info-border);
+  }
+
+  /* ── Segmented Tabs ───────────────────────────────────────── */
+  .vex-tab-list {
+    display: flex;
+    padding: 4px;
+    border-radius: var(--vex-radius-lg);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--color-line-soft);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  }
+  .vex-tab {
+    position: relative;
+    flex: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: var(--vex-radius-sm);
+    font-size: var(--vex-text-body-sm);
+    font-weight: 500;
+    color: var(--color-muted);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    isolation: isolate;
+  }
+  .vex-tab-indicator {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: var(--vex-radius-sm);
+    background: linear-gradient(180deg var(--in-oklab), #FFFFFF 0%, #ECECF0 100%);
+    box-shadow:
+      0 1px 3px rgba(0, 0, 0, 0.42),
+      0 0 18px -4px rgba(255, 255, 255, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 1);
+  }
+  .vex-tab:hover:not([data-active="true"]):not(:disabled) {
+    color: var(--color-ink-soft);
+  }
+  .vex-tab[data-active="true"] {
+    color: var(--color-ink-inverse);
+  }
+  .vex-tab:disabled {
+    color: var(--vex-ink-disabled);
+    cursor: not-allowed;
+  }
+
+  /* ── Navigation Items ─────────────────────────────────────── */
+  .vex-nav-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 12px;
+    border-radius: var(--vex-radius-md);
+    font-size: var(--vex-text-body-sm);
+    font-weight: 500;
+    color: var(--color-muted);
+    border: 1px solid transparent;
+    text-decoration: none;
+    isolation: isolate;
+  }
+  .vex-nav-item:hover {
+    color: var(--color-ink);
+  }
+  .vex-nav-item:not(.vex-nav-item-active):hover {
+    background: rgba(255, 255, 255, 0.04);
+  }
+  .vex-nav-item-active,
+  .vex-nav-item-active:hover {
+    color: var(--color-ink);
+  }
+  .vex-nav-pill {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: var(--vex-radius-md);
+    background: linear-gradient(
+      180deg var(--in-oklab),
+      rgba(255, 255, 255, 0.1) 0%,
+      rgba(255, 255, 255, 0.055) 100%
+    );
+    border: 1px solid var(--color-line-soft);
+    box-shadow:
+      0 2px 10px -4px rgba(0, 0, 0, 0.5),
+      inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    pointer-events: none;
+  }
+  .vex-nav-rail {
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    left: -13px;
+    width: 2.5px;
+    border-radius: 0 9999px 9999px 0;
+    background: var(--color-ink);
+    box-shadow:
+      0 0 12px rgba(255, 255, 255, 0.55),
+      0 0 4px rgba(255, 255, 255, 0.7);
+    pointer-events: none;
+  }
+
+  /* ── Toggle Switch ────────────────────────────────────────── */
+  .vex-toggle {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 44px;
+    height: 26px;
+    border-radius: var(--vex-radius-pill);
+    padding: 2px;
+    flex-shrink: 0;
+    cursor: pointer;
+    background: var(--vex-bg-toggle-off);
+    border: 1px solid var(--vex-border-toggle-off);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  }
+  .vex-toggle:hover:not(:disabled) {
+    border-color: rgba(255, 255, 255, 0.36);
+  }
+  .vex-toggle[aria-checked="true"] {
+    background: var(--color-ink);
+    border-color: var(--color-ink);
+    box-shadow: 0 2px 10px -2px rgba(255, 255, 255, 0.28);
+  }
+  .vex-toggle:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+  .vex-toggle-thumb {
+    width: 20px;
+    height: 20px;
+    border-radius: var(--vex-radius-pill);
+    background: var(--color-ink);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  }
+  .vex-toggle[aria-checked="true"] .vex-toggle-thumb {
+    background: var(--color-ink-inverse);
+  }
+
+  /* ── Button Specular Sheen Sweep ──────────────────────────── */
+  .vex-btn-sheen {
+    position: relative;
+    overflow: hidden;
+  }
+  .vex-btn-sheen::after {
+    content: '';
+    position: absolute;
+    inset: -1px;
+    pointer-events: none;
+    background: linear-gradient(
+      115deg,
+      transparent 30%,
+      rgba(255, 255, 255, 0.48) 50%,
+      transparent 70%
+    );
+    transform: translateX(-125%);
+    opacity: 0;
+  }
+  .vex-btn-sheen:hover:not(:disabled)::after {
+    opacity: 0.55;
+    transform: translateX(125%);
+    transition: transform 0.65s var(--vex-ease-standard), opacity 0.25s ease;
+  }
+
+  /* ── Login Precision Dot-Grid, Pointer Beam & Film Grain ──── */
+  .vex-dot-grid {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: radial-gradient(
+      rgba(255, 255, 255, 0.14) 1px,
+      transparent 1px
+    );
+    background-size: 28px 28px;
+    opacity: 0.32;
+    -webkit-mask-image: radial-gradient(
+      ellipse 72% 66% at 50% 42%,
+      #000 0%,
+      rgba(0, 0, 0, 0.65) 48%,
+      transparent 84%
+    );
+    mask-image: radial-gradient(
+      ellipse 72% 66% at 50% 42%,
+      #000 0%,
+      rgba(0, 0, 0, 0.65) 48%,
+      transparent 84%
+    );
+  }
+
+  .vex-pointer-beam {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(
+      520px circle at var(--px, 50%) var(--py, 38%),
+      rgba(255, 255, 255, 0.068) 0%,
+      rgba(196, 212, 255, 0.025) 32%,
+      transparent 68%
+    );
+    transition: opacity var(--vex-duration-slow) ease;
+  }
+
+  .vex-film-grain {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.032;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    background-size: 180px 180px;
+  }
+
+  /* ── Rotating Hairline Border Beam (settles cleanly) ──────── */
+  .vex-border-beam {
+    position: relative;
+  }
+  .vex-border-beam::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1.25px;
+    background: conic-gradient(
+      from var(--vex-beam-angle),
+      transparent 0deg,
+      transparent 285deg,
+      rgba(255, 255, 255, 0.65) 328deg,
+      rgba(229, 229, 234, 0.25) 348deg,
+      transparent 360deg
+    );
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+    opacity: 0;
+    animation:
+      vexBeamRotate 3.4s linear 2 forwards,
+      vexBeamFadeSettle 6.8s ease-out 1 forwards;
+  }
+
+  .vex-action-bar-beam {
+    position: relative;
+  }
+  .vex-action-bar-beam::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: conic-gradient(
+      from var(--vex-beam-angle),
+      transparent 0deg,
+      transparent 295deg,
+      rgba(255, 255, 255, 0.5) 338deg,
+      transparent 360deg
+    );
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+    opacity: 0.72;
+    animation: vexBeamRotate 6s linear infinite;
+  }
+
+  /* ── Interactive Edge-Glow + Specular Spotlight Card ──────── */
+  .vex-edge-card {
+    position: relative;
+    overflow: hidden;
+    background: var(--vex-gradient-surface);
+    border: 1px solid var(--color-line-soft);
+    border-radius: var(--vex-radius-xl);
+    backdrop-filter: blur(var(--vex-blur-sm));
+    -webkit-backdrop-filter: blur(var(--vex-blur-sm));
+    box-shadow: var(--vex-shadow-sm);
+    transition:
+      border-color var(--vex-duration-base) var(--vex-ease-standard),
+      background var(--vex-duration-base) var(--vex-ease-standard),
+      box-shadow var(--vex-duration-base) var(--vex-ease-standard);
+  }
+  .vex-edge-card:hover {
+    background: var(--vex-gradient-surface-hover);
+    border-color: var(--color-line-hover);
+    box-shadow: var(--vex-shadow-card-hover);
+  }
+  .vex-edge-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: radial-gradient(
+      260px circle at var(--mx, 50%) var(--my, 50%),
+      rgba(255, 255, 255, 0.42) 0%,
+      rgba(255, 255, 255, 0.14) 38%,
+      transparent 72%
+    );
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--vex-duration-base) var(--vex-ease-standard);
+  }
+  .vex-edge-card:hover::before,
+  .vex-edge-card:focus-visible::before {
+    opacity: 1;
+  }
+
+  /* ── Cursor-Tracked Radial Sheen (inner specular highlight) ── */
+  .vex-spotlight-card {
+    position: relative;
+    overflow: hidden;
+  }
+  .vex-spotlight-card::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(
+      320px circle at var(--mx, 50%) var(--my, 50%),
+      rgba(255, 255, 255, 0.075) 0%,
+      rgba(196, 212, 255, 0.025) 36%,
+      transparent 72%
+    );
+    transition: opacity var(--vex-duration-base) var(--vex-ease-standard);
+  }
+  .vex-spotlight-card:hover::after,
+  .vex-spotlight-card:focus-visible::after {
+    opacity: 1;
+  }
+
+  /* ── Stat Card Progress Hairline Sweep ────────────────────── */
+  .vex-stat-hairline {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1px;
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.04) 0%,
+      rgba(255, 255, 255, 0.36) 50%,
+      rgba(255, 255, 255, 0.04) 100%
+    );
+    transform-origin: left center;
+    animation: vexHairlineSweep 0.85s var(--vex-ease-standard) both;
+    pointer-events: none;
+  }
+
+  /* ── Monochrome Breathing Live Status Ring ────────────────── */
+  .vex-pulse-ring {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .vex-pulse-ring::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 9999px;
+    border: 1px solid currentColor;
+    opacity: 0;
+    animation: vexPulseRing 2.6s ease-out infinite;
+    pointer-events: none;
+  }
+
+  /* ── Ambient Drifting Login Glow (low opacity, GPU transform) ─ */
+  .vex-login-glow {
+    position: absolute;
+    left: 50%;
+    top: 32%;
+    width: 680px;
+    height: 460px;
+    margin-left: -340px;
+    margin-top: -230px;
+    border-radius: 50%;
+    background: radial-gradient(
+      ellipse at center,
+      rgba(255, 255, 255, 0.055) 0%,
+      rgba(196, 212, 255, 0.024) 36%,
+      transparent 70%
+    );
+    filter: blur(28px);
+    pointer-events: none;
+    will-change: transform, opacity;
+    animation: vexAmbientDrift 16s ease-in-out infinite alternate;
+  }
+
+  /* ── Cursor-Tracked Radial Sheen (Dashboard module cards) ──── */
+  /* Replaced by refined .vex-edge-card + .vex-spotlight-card above */
+
+  /* ── Floating Unsaved Changes Action Bar ───────────────────── */
+  .vex-action-bar {
+    background: linear-gradient(
+      180deg var(--in-oklab),
+      rgba(24, 24, 29, 0.94) 0%,
+      rgba(15, 15, 18, 0.96) 100%
+    );
+    border: 1px solid var(--color-line-hover);
+    border-radius: var(--vex-radius-xl);
+    backdrop-filter: blur(var(--vex-blur-md)) saturate(130%);
+    -webkit-backdrop-filter: blur(var(--vex-blur-md)) saturate(130%);
+    box-shadow: var(--vex-shadow-lg);
+  }
+
+  /* ── Main Content Layout Padding (responds to density mode) ── */
+  .vex-main-content {
+    padding: 24px;
+  }
+  @media (min-width: 768px) {
+    .vex-main-content {
+      padding: 32px;
+    }
+  }
+
+  /* ── Modal & Toast Primitives ─────────────────────────────── */
+  .vex-modal-backdrop {
+    background: var(--vex-bg-overlay);
+    backdrop-filter: blur(var(--vex-blur-xs));
+    -webkit-backdrop-filter: blur(var(--vex-blur-xs));
+  }
+
+  .vex-toast {
+    background: var(--vex-bg-modal);
+    border: 1px solid var(--color-line);
+    border-radius: var(--vex-radius-lg);
+    box-shadow: var(--vex-shadow-lg);
+    backdrop-filter: blur(var(--vex-blur-md));
+    -webkit-backdrop-filter: blur(var(--vex-blur-md));
+  }
+
+  /* ── Skill Pills (preserved + contrast refined) ───────────── */
+  .skill-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: var(--vex-radius-xs);
+    font-size: 12px;
+    font-weight: 500;
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.88);
+    border: 1px solid var(--color-line-soft);
+  }
+  .skill-pill-missing {
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--color-muted-2);
+    border: 1px solid var(--color-line-faint);
+    text-decoration: line-through;
+    text-decoration-color: rgba(255, 255, 255, 0.28);
+  }
+
+  /* ── Status Dot ───────────────────────────────────────────── */
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  /* ── Spinner & Skeleton Loader ────────────────────────────── */
+  .vex-spinner {
+    border-radius: 9999px;
+    border-style: solid;
+    border-color: rgba(255, 255, 255, 0.14);
+    border-top-color: var(--color-ink);
+    animation: vexSpin 0.8s linear infinite;
+  }
+
+  .vex-skeleton {
+    border-radius: var(--vex-radius-sm);
+    background: linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.04) 0%,
+      rgba(255, 255, 255, 0.085) 50%,
+      rgba(255, 255, 255, 0.04) 100%
+    );
+    background-size: 200% 100%;
+    animation: vexShimmer 1.6s ease-in-out infinite;
+  }
+
+  /* ── Scoped dark scrollbar (used by AIInterview.jsx) ──────── */
+  .dark-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  }
+  .dark-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .dark-scroll::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: var(--vex-radius-pill);
+  }
+  .dark-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.24);
+  }
+
+  /* ── Line clamp helpers ───────────────────────────────────── */
+  .line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .line-clamp-3 {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
 }
 
-/* Solid dark card (no transparency) */
-.vex-card-solid {
-  background: #111114;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 16px;
-  transition: border-color 0.25s ease, transform 0.25s ease;
-}
-.vex-card-solid:hover {
-  border-color: rgba(255, 255, 255, 0.15);
-  transform: translateY(-2px);
-}
-
-/* ── VEX input — dark glass field ───────────────────────────── */
-.vex-input {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
-  color: #FFFFFF;
-  padding: 12px 14px;
-  font-size: 14px;
-  width: 100%;
-}
-.vex-input::placeholder {
-  color: rgba(255, 255, 255, 0.35);
-}
-.vex-input:focus {
-  outline: none;
-  border-color: rgba(255, 255, 255, 0.3);
-  background: rgba(255, 255, 255, 0.06);
-}
-
-/* ── VEX buttons ────────────────────────────────────────────── */
-.vex-btn-primary {
-  background: #FFFFFF;
-  color: #000000;
-  border-radius: 10px;
-  padding: 12px 24px;
-  font-weight: 500;
-  font-size: 14px;
-  border: none;
-  cursor: pointer;
-  transition: all 0.25s ease;
-}
-.vex-btn-primary:hover {
-  background: rgba(255, 255, 255, 0.9);
-  transform: translateY(-1px);
-}
-.vex-btn-primary:active {
-  transform: scale(0.98);
-}
-.vex-btn-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-  transform: none;
-}
-
-.vex-btn-secondary {
-  background: transparent;
-  color: #FFFFFF;
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 10px;
-  padding: 12px 24px;
-  font-weight: 500;
-  font-size: 14px;
-  cursor: pointer;
-  transition: all 0.25s ease;
-}
-.vex-btn-secondary:hover {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.25);
-  transform: translateY(-1px);
-}
-.vex-btn-secondary:active {
-  transform: scale(0.98);
-}
-
-/* Pill button (rounded-full) variant */
-.vex-btn-pill-primary {
-  background: #FFFFFF;
-  color: #000000;
-  border-radius: 9999px;
-  padding: 12px 24px;
-  font-weight: 500;
-  font-size: 14px;
-  border: none;
-  cursor: pointer;
-  transition: all 0.25s ease;
-}
-.vex-btn-pill-primary:hover {
-  background: rgba(255, 255, 255, 0.9);
-}
-.vex-btn-pill-primary:active {
-  transform: scale(0.98);
-}
-.vex-btn-pill-primary:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* ── Kicker (small uppercase label) ─────────────────────────── */
-.kicker {
-  font-size: 11px;
-  font-weight: 500;
-  color: rgba(255, 255, 255, 0.4);
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-}
-
-/* ── Monochrome skill pill ──────────────────────────────────── */
-.skill-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 4px 10px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 500;
-  background: rgba(255, 255, 255, 0.06);
-  color: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-.skill-pill-missing {
-  background: rgba(255, 255, 255, 0.03);
-  color: rgba(255, 255, 255, 0.45);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  text-decoration: line-through;
-  text-decoration-color: rgba(255, 255, 255, 0.2);
-}
-
-/* ── Status dot (monochrome, very restrained) ───────────────── */
-.status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  display: inline-block;
-  flex-shrink: 0;
-}
-
-/* ── Animations ────────────────────────────────────────────── */
+/* ── Keyframe Animations ────────────────────────────────────── */
 @keyframes fadeUp {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
-}
-.animate-fade-up {
-  animation: fadeUp 0.5s ease both;
 }
 
 @keyframes softPulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.5; }
 }
-.animate-soft-pulse {
-  animation: softPulse 2s ease-in-out infinite;
-}
 
 @keyframes pageEnter {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
 }
-.animate-page-enter {
-  animation: pageEnter 0.4s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+
+@keyframes vexSpin {
+  to { transform: rotate(360deg); }
 }
 
-/* ── Line clamp helpers ────────────────────────────────────── */
-.line-clamp-2 {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.line-clamp-3 {
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+@keyframes vexShimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
-/* ── Reduced motion ─────────────────────────────────────────── */
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-    scroll-behavior: auto !important;
+@keyframes vexAmbientDrift {
+  0% {
+    transform: translate3d(-24px, -12px, 0) scale(1);
+    opacity: 0.72;
   }
-  .animate-soft-pulse {
-    animation: none !important;
+  50% {
+    transform: translate3d(18px, 14px, 0) scale(1.05);
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(-10px, 22px, 0) scale(0.98);
+    opacity: 0.78;
+  }
+}
+
+@keyframes vexBeamRotate {
+  from { --vex-beam-angle: 0deg; }
+  to { --vex-beam-angle: 360deg; }
+}
+
+@keyframes vexBeamFadeSettle {
+  0% { opacity: 0; }
+  12% { opacity: 0.95; }
+  72% { opacity: 0.7; }
+  100% { opacity: 0; }
+}
+
+@keyframes vexHairlineSweep {
+  from {
+    transform: scaleX(0);
+    opacity: 0;
+  }
+  30% { opacity: 1; }
+  to {
+    transform: scaleX(1);
+    opacity: 0.65;
+  }
+}
+
+@keyframes vexPulseRing {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.65;
+  }
+  70% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+.animate-fade-up {
+  animation: fadeUp 0.48s var(--vex-ease-standard) both;
+}
+
+.animate-soft-pulse {
+  animation: softPulse 2s ease-in-out infinite;
+}
+
+.animate-page-enter {
+  animation: pageEnter 0.38s var(--vex-ease-standard) both;
+}
+
+/* ── Compact Density Preference (Settings -> Appearance) ────── */
+html[data-density="compact"] {
+  --vex-topbar-h: 56px;
+  --vex-space-card: 14px;
+}
+html[data-density="compact"] .vex-main-content {
+  padding: 16px;
+}
+@media (min-width: 768px) {
+  html[data-density="compact"] .vex-main-content {
+    padding: 20px;
+  }
+}
+html[data-density="compact"] .vex-nav-item {
+  padding: 7px 10px;
+}
+
+/* ── Reduced Motion (OS preference + Settings toggle) ───────── */
+html[data-reduce-motion="true"] .animate-fade-up,
+html[data-reduce-motion="true"] .animate-page-enter {
+  animation: none;
+  opacity: 1;
+  transform: none;
+}
+html[data-reduce-motion="true"] .animate-soft-pulse,
+html[data-reduce-motion="true"] .vex-skeleton,
+html[data-reduce-motion="true"] .vex-login-glow,
+html[data-reduce-motion="true"] .vex-border-beam::after,
+html[data-reduce-motion="true"] .vex-action-bar-beam::before,
+html[data-reduce-motion="true"] .vex-pulse-ring::after,
+html[data-reduce-motion="true"] .vex-stat-hairline {
+  animation: none;
+}
+html[data-reduce-motion="true"] .vex-border-beam::after,
+html[data-reduce-motion="true"] .vex-action-bar-beam::before,
+html[data-reduce-motion="true"] .vex-spotlight-card::after,
+html[data-reduce-motion="true"] .vex-edge-card::before,
+html[data-reduce-motion="true"] .vex-btn-sheen::after,
+html[data-reduce-motion="true"] .vex-pulse-ring::after,
+html[data-reduce-motion="true"] .vex-pointer-beam {
+  display: none;
+}
+html[data-reduce-motion="true"] .vex-stat-hairline {
+  transform: scaleX(1);
+  opacity: 0.45;
+}
+html[data-reduce-motion="true"] .vex-spinner {
+  animation-duration: 2.2s;
+}
+html[data-reduce-motion="true"] .vex-card:hover,
+html[data-reduce-motion="true"] .vex-btn-primary:hover:not(:disabled),
+html[data-reduce-motion="true"] .vex-btn-pill-primary:hover:not(:disabled),
+html[data-reduce-motion="true"] .vex-btn-secondary:hover:not(:disabled),
+html[data-reduce-motion="true"] .vex-btn-danger:hover:not(:disabled) {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up,
+  .animate-page-enter {
+    animation: none;
+    opacity: 1;
+    transform: none;
+  }
+
+  .animate-soft-pulse,
+  .vex-skeleton,
+  .vex-login-glow,
+  .vex-border-beam::after,
+  .vex-action-bar-beam::before,
+  .vex-pulse-ring::after,
+  .vex-stat-hairline {
+    animation: none;
+  }
+
+  .vex-border-beam::after,
+  .vex-action-bar-beam::before,
+  .vex-spotlight-card::after,
+  .vex-edge-card::before,
+  .vex-btn-sheen::after,
+  .vex-pulse-ring::after,
+  .vex-pointer-beam {
+    display: none;
+  }
+
+  .vex-stat-hairline {
+    transform: scaleX(1);
+    opacity: 0.45;
+  }
+
+  .vex-spinner {
+    animation-duration: 2.2s;
+  }
+
+  .vex-card:hover,
+  .vex-btn-primary:hover:not(:disabled),
+  .vex-btn-pill-primary:hover:not(:disabled),
+  .vex-btn-secondary:hover:not(:disabled),
+  .vex-btn-danger:hover:not(:disabled) {
+    transform: none;
+  }
+
+  button,
+  a,
+  input,
+  textarea,
+  select {
+    transition-property: background-color, border-color, color, box-shadow, opacity;
+    transition-duration: 120ms;
+  }
+
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* ── Forced Colors Mode Fallbacks (Windows High Contrast) ───── */
+@media (forced-colors: active) {
+  .liquid-glass,
+  .vex-card,
+  .vex-card-static,
+  .vex-card-solid,
+  .vex-card-inset,
+  .vex-surface-overlay,
+  .vex-toast,
+  .vex-badge,
+  .vex-toggle {
+    border: 1px solid CanvasText;
+  }
+
+  .liquid-glass::before {
+    display: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .vex-btn-primary,
+  .vex-btn-pill-primary {
+    border: 1px solid ButtonText;
   }
 }
