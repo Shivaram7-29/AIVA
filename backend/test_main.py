@@ -501,6 +501,127 @@ class GroqBudgetTests(unittest.TestCase):
         self.assertEqual((value, source), ("", ""))
         self.assertIn("Required field", reason)
 
+    def test_agent_profile_ignores_placeholders_and_prefers_logged_in_user(self):
+        profile = {"name": "Other Person", "email": "other@example.com", "phone": "Not specified"}
+        form_fields = {"full_name": "Other Person", "email": "other@example.com", "linkedin": "N/A"}
+        main._apply_candidate_user_override(profile, form_fields, {"name": "Logged In User", "email": "me@example.com"})
+        self.assertEqual(profile["email"], "me@example.com")
+        self.assertEqual(form_fields["email"], "me@example.com")
+        self.assertEqual(profile["name"], "Logged In User")
+        prepared = {"form_fields": form_fields, "application_answers": {}}
+        self.assertEqual(main._agent_profile_value(profile, prepared, "phone"), "")
+        self.assertEqual(main._agent_profile_value(profile, prepared, "linkedin"), "")
+
+    def test_browser_agent_submit_handles_slow_response_and_prevents_duplicate_retry(self):
+        class FakeLocator:
+            def __init__(self, count_val=1, text_val="", click_exc=None, text_exc=None):
+                self._count = count_val
+                self._text = text_val
+                self._click_exc = click_exc
+                self._text_exc = text_exc
+                self.click_calls = 0
+
+            @property
+            def first(self):
+                return self
+
+            def count(self):
+                return self._count
+
+            def is_visible(self):
+                return True
+
+            def nth(self, _idx):
+                return self
+
+            def click(self, timeout=None):
+                self.click_calls += 1
+                if self._click_exc:
+                    raise self._click_exc
+
+            def inner_text(self, timeout=None):
+                if self._text_exc:
+                    raise self._text_exc
+                return self._text
+
+        class FakePage:
+            def __init__(self, submit_loc, body_loc, url="https://jobs.example.com/apply"):
+                self.url = url
+                self._submit_loc = submit_loc
+                self._body_loc = body_loc
+
+            def title(self):
+                return "Apply"
+
+            def wait_for_load_state(self, *_args, **_kwargs):
+                raise main.PlaywrightTimeoutError("navigation timeout")
+
+            def wait_for_timeout(self, _ms):
+                pass
+
+            def locator(self, selector):
+                if selector == "body":
+                    return self._body_loc
+                if "password" in selector:
+                    return FakeLocator(count_val=0)
+                if selector == "input,textarea,select":
+                    return FakeLocator(count_val=1)
+                return self._submit_loc
+
+        # Case 1: Submit clicked, page body times out -> Verification Required, no duplicate retry
+        submit_loc = FakeLocator(count_val=1)
+        body_loc = FakeLocator(text_exc=main.PlaywrightTimeoutError("body timeout"))
+        worker = main.BrowserApplicationWorker("https://jobs.example.com/apply", {}, {}, {}, "resume.pdf")
+        worker.page = FakePage(submit_loc, body_loc)
+        worker.mapped_fields = []
+        # Fast-forward deadline by temporarily overriding time.monotonic in _detect_submission_outcome
+        orig_monotonic = main.time.monotonic
+        ticks = iter([0.0, 15.0, 15.0])
+        main.time.monotonic = lambda: next(ticks, 15.0)
+        try:
+            result = worker.submit({})
+        finally:
+            main.time.monotonic = orig_monotonic
+        self.assertEqual(result["status"], "Submitted - Verification Required")
+        self.assertEqual(submit_loc.click_calls, 1)
+        self.assertTrue(worker.submit_attempted)
+        retry_result = worker.submit({})
+        self.assertTrue(retry_result.get("already_attempted"))
+        self.assertEqual(submit_loc.click_calls, 1)
+
+        # Case 2: Click itself times out -> Verification Required, never retries
+        click_timeout_loc = FakeLocator(count_val=1, click_exc=main.PlaywrightTimeoutError("click timeout"))
+        worker2 = main.BrowserApplicationWorker("https://jobs.example.com/apply", {}, {}, {}, "resume.pdf")
+        worker2.page = FakePage(click_timeout_loc, FakeLocator(text_val=""))
+        res2 = worker2.submit({})
+        self.assertEqual(res2["status"], "Submitted - Verification Required")
+        self.assertTrue(worker2.submit_attempted)
+        self.assertEqual(click_timeout_loc.click_calls, 1)
+
+        # Case 3: Post-submit CAPTCHA -> Manual Verification Required (not Submitted)
+        captcha_body = FakeLocator(text_val="please complete recaptcha before continuing")
+        worker3 = main.BrowserApplicationWorker("https://jobs.example.com/apply", {}, {}, {}, "resume.pdf")
+        worker3.page = FakePage(FakeLocator(count_val=1), captcha_body)
+        # First call to _agent_sync_blockers (pre-fill) returns no captcha, post-click returns captcha
+        call_count = {"n": 0}
+        orig_blockers = main._agent_sync_blockers
+        def fake_blockers(_page):
+            call_count["n"] += 1
+            return [] if call_count["n"] == 1 else ["CAPTCHA detected; complete it manually."]
+        main._agent_sync_blockers = fake_blockers
+        try:
+            res3 = worker3.submit({})
+        finally:
+            main._agent_sync_blockers = orig_blockers
+        self.assertEqual(res3["status"], "Manual Verification Required")
+
+        # Case 4: Confirmed submission
+        ok_body = FakeLocator(text_val="Thank you for applying! Your application was submitted.")
+        worker4 = main.BrowserApplicationWorker("https://jobs.example.com/apply", {}, {}, {}, "resume.pdf")
+        worker4.page = FakePage(FakeLocator(count_val=1), ok_body)
+        res4 = worker4.submit({})
+        self.assertEqual(res4["status"], "Submitted")
+
 
 if __name__ == "__main__":
     unittest.main()

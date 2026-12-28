@@ -51,6 +51,11 @@ export const AppStateProvider = ({ children }) => {
 
   const signOut = useCallback(() => {
     clearSession();
+    try {
+      window.localStorage.removeItem('placementai_candidate_profile');
+    } catch {
+      // Ignore storage removal errors.
+    }
     setUser(null);
   }, []);
 

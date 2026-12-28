@@ -5738,6 +5738,7 @@ Return ONLY this JSON (no markdown, no extra text):
 async def prepare_application(
     file: UploadFile = File(...),
     job: str = Form(...),
+    candidate_user: str = Form("{}"),
 ):
     """
     Prepare a job application:
@@ -5792,6 +5793,12 @@ async def prepare_application(
         form_fields = {}
     if not isinstance(application_answers, dict):
         application_answers = {}
+
+    try:
+        candidate_user_data = json.loads(candidate_user or "{}")
+    except (json.JSONDecodeError, ValueError):
+        candidate_user_data = {}
+    _apply_candidate_user_override(profile, form_fields, candidate_user_data)
 
     return {
         "candidate_name": str(profile.get("name", "Not specified")),
@@ -5848,15 +5855,48 @@ def _agent_url(url: str) -> str:
     return parsed.geturl()
 
 
+_PLACEHOLDER_PROFILE_VALUES = {
+    "not specified", "n/a", "na", "none", "null", "unknown", "unavailable", "-", "--",
+}
+
+
+def _clean_profile_str(value) -> str:
+    if value in (None, "", [], {}):
+        return ""
+    text = ", ".join(map(str, value)) if isinstance(value, list) else str(value)
+    text = text.strip()
+    if text.lower() in _PLACEHOLDER_PROFILE_VALUES:
+        return ""
+    return text
+
+
+def _apply_candidate_user_override(profile: dict, form_fields: dict, candidate_user: dict) -> None:
+    """Ensure the currently logged-in candidate's identity takes precedence over stale/other-person PDF data."""
+    if not isinstance(candidate_user, dict):
+        return
+    user_email = _clean_profile_str(candidate_user.get("email"))
+    user_name = _clean_profile_str(candidate_user.get("name"))
+    if user_email:
+        if isinstance(profile, dict):
+            profile["email"] = user_email
+        if isinstance(form_fields, dict):
+            form_fields["email"] = user_email
+    if user_name:
+        if isinstance(profile, dict):
+            profile["name"] = user_name
+        if isinstance(form_fields, dict):
+            form_fields["full_name"] = user_name
+
+
 def _agent_profile_value(profile: dict, prepared: dict, *keys: str) -> str:
     form_fields = prepared.get("form_fields", {}) if isinstance(prepared, dict) else {}
     if not isinstance(form_fields, dict):
         form_fields = {}
     for key in keys:
         for source in (profile, form_fields):
-            value = source.get(key)
-            if value not in (None, "", [], {}):
-                return ", ".join(map(str, value)) if isinstance(value, list) else str(value)
+            cleaned = _clean_profile_str(source.get(key))
+            if cleaned:
+                return cleaned
     return ""
 
 
@@ -6086,6 +6126,7 @@ class BrowserApplicationWorker:
         self.fields, self.mapped_fields, self.warnings = [], [], []
         self.current_url = app_url
         self.status, self.closed = "starting", False
+        self.submit_attempted = False
 
     async def call(self, method, *args):
         loop = asyncio.get_running_loop()
@@ -6132,7 +6173,104 @@ class BrowserApplicationWorker:
             "url": self.current_url,
         }
 
+    def _find_submit_control(self):
+        locator = self.page.locator(
+            'button[type="submit"],input[type="submit"],button:has-text("Submit Application"),button:has-text("Submit")'
+        )
+        total = locator.count()
+        if total == 0:
+            return None
+        if total == 1:
+            return locator.first
+        visible = []
+        for idx in range(total):
+            candidate = locator.nth(idx)
+            try:
+                if candidate.is_visible():
+                    visible.append(candidate)
+            except Exception:
+                continue
+        return visible[0] if len(visible) == 1 else None
+
+    def _read_page_signals(self) -> tuple[str, str]:
+        url = ""
+        body = ""
+        try:
+            url = self.page.url or ""
+        except Exception:
+            url = self.current_url or ""
+        try:
+            body = self.page.locator("body").inner_text(timeout=3000)[:16000].lower()
+        except Exception:
+            body = ""
+        return url, body
+
+    def _detect_submission_outcome(self, pre_submit_url: str) -> tuple[str, str, str]:
+        try:
+            self.page.wait_for_load_state("domcontentloaded", timeout=8000)
+        except PlaywrightTimeoutError:
+            pass
+        except Exception:
+            pass
+
+        success_re = stdlib_re.compile(
+            r"application (was |has been )?submitted|thank you( for applying)?|thanks for applying|"
+            r"application received|we have received your application|confirmation number|"
+            r"successfully applied|you have applied"
+        )
+        success_url_re = stdlib_re.compile(
+            r"/(thank[-_]?you|confirmation|submitted|success|application[-_]?received)\b"
+        )
+        error_re = stdlib_re.compile(
+            r"application failed|could not submit|submission error|unable to submit|"
+            r"please fix the following|please enter a valid|this field is required"
+        )
+
+        deadline = time.monotonic() + 12.0
+        last_url = pre_submit_url
+        while True:
+            url, body = self._read_page_signals()
+            if url:
+                last_url = url
+                self.current_url = url
+
+            try:
+                blockers = _agent_sync_blockers(self.page)
+            except Exception:
+                blockers = []
+            if blockers:
+                self.warnings.extend(blockers)
+                return (
+                    "Manual Verification Required",
+                    f"Submission paused for manual verification: {blockers[0]}",
+                    last_url,
+                )
+
+            if body and error_re.search(body):
+                return "Failed", "The external site reported a submission error.", last_url
+
+            if success_re.search(body) or (url and url != pre_submit_url and success_url_re.search(url.lower())):
+                return "Submitted", "Submission success was detected.", last_url
+
+            if time.monotonic() >= deadline:
+                break
+            try:
+                self.page.wait_for_timeout(500)
+            except Exception:
+                break
+
+        return (
+            "Submitted - Verification Required",
+            "The submit action was sent, but the external page did not finish responding or show a clear confirmation. Verify the application manually before re-applying.",
+            last_url,
+        )
+
     def submit(self, values):
+        if self.submit_attempted:
+            return {
+                "error": "Submission was already attempted for this session. Verify the application manually instead of retrying.",
+                "already_attempted": True,
+            }
         if self.warnings:
             return {"error": "Manual intervention is required before submission."}
         for item in self.mapped_fields:
@@ -6143,20 +6281,38 @@ class BrowserApplicationWorker:
         if missing:
             self.status = "needs_user_input"
             return {"error": "Required fields are still missing.", "missing_fields": missing}
-        candidates = self.page.locator('button[type="submit"],input[type="submit"],button:has-text("Submit Application"),button:has-text("Submit")')
-        if candidates.count() != 1:
+
+        post_fill_blockers = _agent_sync_blockers(self.page)
+        if post_fill_blockers:
+            self.warnings.extend(post_fill_blockers)
+            self.status = "blocked"
+            return {"error": "Manual intervention is required before submission."}
+
+        submit_control = self._find_submit_control()
+        if submit_control is None:
             self.warnings.append("The final submit control was ambiguous or unavailable; submit manually.")
             return {"error": "The final submit control was ambiguous or unavailable. Continue manually."}
-        candidates.first.click()
-        self.page.wait_for_timeout(1200)
-        body, url = self.page.locator("body").inner_text(timeout=5000)[:16000].lower(), self.page.url
-        self.current_url = url
-        if stdlib_re.search(r"application failed|could not submit|submission error|required field", body):
-            status, message = "Failed", "The external site reported a submission error."
-        elif stdlib_re.search(r"application (was )?submitted|thank you|thanks for applying|application received|confirmation number|successfully applied", f"{url} {body}"):
-            status, message = "Submitted", "Submission success was detected."
-        else:
-            status, message = "Submitted - Verification Required", "The submit action completed, but success could not be verified."
+
+        pre_submit_url = self.page.url
+        self.submit_attempted = True
+        try:
+            submit_control.click(timeout=15000)
+        except PlaywrightTimeoutError:
+            url = self.current_url
+            try:
+                url = self.page.url or url
+            except Exception:
+                pass
+            self.status = "Submitted - Verification Required"
+            return {
+                "status": self.status,
+                "message": "The external page did not finish responding after clicking submit. Verify the application manually before re-applying.",
+                "url": url,
+                "missing_fields": [],
+                "fields": self.mapped_fields,
+            }
+
+        status, message, url = self._detect_submission_outcome(pre_submit_url)
         self.status = status
         return {"status": status, "message": message, "url": url, "missing_fields": [], "fields": self.mapped_fields}
 
@@ -6231,7 +6387,12 @@ class ApplicationAgentSubmit(BaseModel):
 
 
 @app.post("/application/agent/start")
-async def start_application_agent(file: UploadFile = File(...), job: str = Form(...), prepared: str = Form("{}")):
+async def start_application_agent(
+    file: UploadFile = File(...),
+    job: str = Form(...),
+    prepared: str = Form("{}"),
+    candidate_user: str = Form("{}"),
+):
     if not PLAYWRIGHT_AVAILABLE:
         raise HTTPException(status_code=503, detail="Browser automation is unavailable. Install backend requirements and run `python -m playwright install chromium`, then retry.")
     if file.content_type != "application/pdf":
@@ -6252,6 +6413,20 @@ async def start_application_agent(file: UploadFile = File(...), job: str = Form(
     profile = prepared_data.get("candidate_profile", {})
     if not isinstance(profile, dict):
         profile = {}
+    else:
+        profile = dict(profile)
+    form_fields = prepared_data.get("form_fields", {})
+    if not isinstance(form_fields, dict):
+        form_fields = {}
+    else:
+        form_fields = dict(form_fields)
+    prepared_data["form_fields"] = form_fields
+    try:
+        candidate_user_data = json.loads(candidate_user or "{}")
+    except (json.JSONDecodeError, ValueError):
+        candidate_user_data = {}
+    _apply_candidate_user_override(profile, form_fields, candidate_user_data)
+    prepared_data["candidate_profile"] = profile
     handle = tempfile.NamedTemporaryFile(prefix="placementai-resume-", suffix=".pdf", delete=False)
     handle.write(contents); handle.close()
     worker = BrowserApplicationWorker(app_url, job_data, prepared_data, profile, handle.name)
@@ -6302,6 +6477,11 @@ async def application_agent_submit(session_id: str, request: ApplicationAgentSub
     if not request.confirm:
         raise HTTPException(status_code=400, detail="Explicit confirmation is required before submission.")
     session = await _agent_get(session_id)
+    if getattr(session.worker, "submit_attempted", False):
+        raise HTTPException(
+            status_code=409,
+            detail="Submission was already attempted for this session. Verify the application manually instead of retrying.",
+        )
     if session.warnings:
         raise HTTPException(status_code=409, detail="Manual intervention is required before submission.")
     try:
@@ -6323,10 +6503,14 @@ async def application_agent_submit(session_id: str, request: ApplicationAgentSub
         await _agent_close(session_id)
         return response
     except PlaywrightTimeoutError:
+        if getattr(session.worker, "submit_attempted", False):
+            await _agent_close(session_id)
         raise HTTPException(status_code=502, detail="The external page did not finish responding. Verify the application manually.")
     except HTTPException:
         raise
     except Exception as exc:
+        if getattr(session.worker, "submit_attempted", False):
+            await _agent_close(session_id)
         raise HTTPException(status_code=502, detail=f"Submission could not be verified: {type(exc).__name__}.")
 
 

@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { PageHeader, ErrorBanner, LoadingState, EmptyState, MiniScoreRing } from './ui';
 import { extractError } from '../lib/api';
+import { useAppState } from '../context/AppStateContext';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
@@ -252,14 +253,21 @@ const JobCard = ({ job, onApply }) => {
 
 /* ── Application Modal ─────────────────────────────────────── */
 const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
+  const { user } = useAppState();
   const [step, setStep] = useState('preparing');
   const [prep, setPrep] = useState(null);
   const [coverLetter, setCoverLetter] = useState('');
   const [error, setError] = useState('');
   const [agentReview, setAgentReview] = useState(null);
   const [agentSubmitting, setAgentSubmitting] = useState(false);
+  const [submissionAttempted, setSubmissionAttempted] = useState(false);
   const [missingValues, setMissingValues] = useState({});
   const [submissionResult, setSubmissionResult] = useState(null);
+
+  const candidateUser = React.useMemo(() => {
+    if (!user || user.isDemo || !user.email) return null;
+    return { name: user.name || '', email: user.email };
+  }, [user]);
 
   React.useEffect(() => {
     if (step === 'preparing') prepareApplication();
@@ -270,6 +278,9 @@ const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
       const formData = new FormData();
       formData.append('file', resumeFile);
       formData.append('job', JSON.stringify(job));
+      if (candidateUser) {
+        formData.append('candidate_user', JSON.stringify(candidateUser));
+      }
       const res = await fetch(`${API_URL}/application/prepare`, { method: 'POST', body: formData });
       const data = await res.json();
       if (!res.ok) throw new Error(extractError(data, 'Failed to prepare application'));
@@ -315,12 +326,16 @@ const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
 
   const startBrowserAgent = async () => {
     setError('');
+    setSubmissionAttempted(false);
     setStep('detecting');
     try {
       const formData = new FormData();
       formData.append('file', resumeFile);
       formData.append('job', JSON.stringify(job));
       formData.append('prepared', JSON.stringify({ ...prep, resume_filename: resumeFile?.name || 'resume.pdf' }));
+      if (candidateUser) {
+        formData.append('candidate_user', JSON.stringify(candidateUser));
+      }
       const res = await fetch(`${API_URL}/application/agent/start`, { method: 'POST', body: formData });
       const data = await res.json();
       if (!res.ok) throw new Error(extractError(data, 'Browser agent could not open this application page'));
@@ -344,7 +359,7 @@ const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
   };
 
   const submitThroughBrowserAgent = async () => {
-    if (!agentReview?.session_id) return;
+    if (!agentReview?.session_id || agentSubmitting || submissionAttempted) return;
     setAgentSubmitting(true);
     setError('');
     try {
@@ -354,7 +369,13 @@ const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
         body: JSON.stringify({ confirm: true, values: missingValues }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(extractError(data, 'The application could not be submitted'));
+      if (!res.ok) {
+        if (res.status === 502 || res.status === 409) {
+          setSubmissionAttempted(true);
+        }
+        throw new Error(extractError(data, 'The application could not be submitted'));
+      }
+      setSubmissionAttempted(true);
       setSubmissionResult(data);
       setStep('submitted');
       if (onTracked) onTracked(data);
@@ -537,11 +558,27 @@ const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
           )}
           {step === 'confirming' && <LoadingState message="Saving your application…" subMessage="Adding to your tracker" />}
           {step === 'submitted' && submissionResult && (
-            <div className="flex flex-col items-center justify-center py-12 gap-4">
-              <CheckCircle2 className="w-12 h-12 text-white/80" strokeWidth={1.5} />
+            <div className="flex flex-col items-center justify-center py-10 gap-4">
+              {submissionResult.status === 'Submitted' ? (
+                <CheckCircle2 className="w-12 h-12 text-emerald-400" strokeWidth={1.5} />
+              ) : submissionResult.status === 'Failed' ? (
+                <AlertCircle className="w-12 h-12 text-red-400" strokeWidth={1.5} />
+              ) : (
+                <AlertCircle className="w-12 h-12 text-amber-400" strokeWidth={1.5} />
+              )}
               <p className="text-[18px] font-medium text-white">{submissionResult.status}</p>
-              <p className="text-[13px] text-white/45 text-center max-w-md">{submissionResult.message}</p>
-              {submissionResult.verification_url && <a href={submissionResult.verification_url} target="_blank" rel="noopener noreferrer" className="text-[12px] text-white/60 hover:text-white break-all text-center">{submissionResult.verification_url}</a>}
+              <p className="text-[13px] text-white/60 text-center max-w-md leading-relaxed">{submissionResult.message}</p>
+              {(submissionResult.verification_url || prep?.application_url || job.redirect_url) && (
+                <a
+                  href={submissionResult.verification_url || prep?.application_url || job.redirect_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="vex-btn-secondary mt-1 px-4 py-2 text-[12px] flex items-center gap-2"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  {submissionResult.status === 'Submitted' ? 'View External Page' : 'Verify Application Manually'}
+                </a>
+              )}
             </div>
           )}
           {step === 'done' && (
@@ -579,11 +616,11 @@ const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
             <button onClick={continueManually} className="vex-btn-secondary flex-1 py-2.5 text-[13px]">Continue Manually</button>
             <button
               onClick={submitThroughBrowserAgent}
-              disabled={agentSubmitting || agentReview.warnings?.length > 0 || agentReview.missing_fields?.some((field) => !missingValues[field.field_id]?.trim())}
+              disabled={agentSubmitting || submissionAttempted || agentReview.warnings?.length > 0 || agentReview.missing_fields?.some((field) => !missingValues[field.field_id]?.trim())}
               className="vex-btn-primary flex-1 py-2.5 text-[13px] flex items-center justify-center gap-2 disabled:opacity-40"
             >
               {agentSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-              Confirm & Submit
+              {agentSubmitting ? 'Submitting…' : 'Confirm & Submit'}
             </button>
           </div>
         )}
