@@ -33,6 +33,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from coding_router import recover_interrupted_coding_attempts, router as coding_router
 import job_coding_prep
+import interview_voice
 
 try:
     from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
@@ -64,10 +65,13 @@ app.add_middleware(
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-TTS-Stream-Id"],
 )
 app.include_router(coding_router)
 job_coding_prep.configure_auth_resolver(lambda req: _resolve_application_user_id(req))
 app.include_router(job_coding_prep.router)
+interview_voice.configure_groq_client_getter(lambda: client)
+app.include_router(interview_voice.router)
 
 # ---------- Configure Groq AI (FREE — no billing required) ----------
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
@@ -2924,9 +2928,14 @@ class StartInterviewRequest(BaseModel):
 @app.post("/interview/start")
 async def start_interview(req: StartInterviewRequest):
     """Start a mock interview. Returns the first question."""
+    intro_prefix = (
+        f"Hi, I'm Arjun Mehta, your AI interviewer for this {req.interview_type} round "
+        f"for the {req.role} role. I'll ask one question at a time, listen to your response, "
+        f"share quick coaching, and follow up naturally. Let's begin."
+    )
 
     if req.interview_type.strip().lower() == "hr":
-        return _normalise_interview_question({
+        payload = _normalise_interview_question({
             "question": "Hi, welcome to the interview. Please introduce yourself.",
             "question_number": 1,
             "difficulty": "Easy",
@@ -2934,6 +2943,8 @@ async def start_interview(req: StartInterviewRequest):
             "phase": "introduction",
             "hint": "Keep it concise and focus on your background.",
         }, 1)
+        payload["spoken_intro"] = intro_prefix
+        return payload
 
     profile_context = _format_candidate_profile(req.candidate_profile)
     round_guidance = _interview_round_guidance(req.interview_type)
@@ -2960,7 +2971,9 @@ No extra text."""
 
     try:
         result = call_ai_json(prompt, max_tokens=1024)
-        return _normalise_interview_question(result, 1)
+        payload = _normalise_interview_question(result, 1)
+        payload["spoken_intro"] = intro_prefix
+        return payload
     except HTTPException:
         raise
     except Exception as e:
@@ -2974,22 +2987,45 @@ class AnswerRequest(BaseModel):
     role: str = "Software Engineer"
     interview_type: str = "Technical"
     question_number: int = 1
+    current_difficulty: str = "Easy"
+    include_next: bool = False
+    total_questions: int = 8
     history: List[Dict[str, Any]] = Field(default_factory=list)
     candidate_profile: Dict[str, Any] = Field(default_factory=dict)
 
 
 @app.post("/interview/answer")
 async def evaluate_answer(req: AnswerRequest):
-    """Evaluate exactly the submitted answer; question generation is separate."""
+    """Evaluate the submitted answer with natural spoken coaching, optionally generating the next question in one call."""
     if not req.answer.strip():
         raise HTTPException(status_code=400, detail="Answer cannot be empty.")
 
     history_text = _format_interview_history(req.history)
     profile_context = _format_candidate_profile(req.candidate_profile)
     round_guidance = _interview_round_guidance(req.interview_type)
+    should_generate_next = bool(req.include_next and req.question_number < req.total_questions)
+    next_num = req.question_number + 1
+    hr_phase = _hr_phase(next_num) if (should_generate_next and req.interview_type.strip().lower() == "hr") else ""
 
-    prompt = f"""You are an expert AI interviewer conducting a {req.interview_type} round for {req.role}.
-Evaluate ONLY the candidate answer below. Do not create or suggest another interview question.
+    next_question_block = ""
+    if should_generate_next:
+        next_question_block = f"""
+ALSO generate Question #{next_num} in the same JSON under "next_question" (do NOT repeat prior questions; ask a contextual follow-up or move naturally to the next topic; {f'HR phase: {hr_phase}; ' if hr_phase else ''}adapt difficulty gradually from {req.current_difficulty})."""
+
+    next_question_schema = ""
+    if should_generate_next:
+        next_question_schema = f""",
+  "next_question": {{
+    "question": "One natural interview question for #{next_num}",
+    "question_number": {next_num},
+    "difficulty": "Easy / Medium / Hard",
+    "topic": "Topic area",
+    "phase": "{hr_phase}",
+    "hint": "A subtle hint in one line"
+  }}"""
+
+    prompt = f"""You are a warm, encouraging, realistic human AI interviewer conducting a {req.interview_type} round for {req.role}.
+Evaluate the candidate's answer below.
 {profile_context}
 {history_text}
 {round_guidance}
@@ -3002,8 +3038,14 @@ confidence, structure, ownership, and evidence. For technical/coding questions, 
 and reasoning matter more. For coding questions also evaluate problem understanding,
 algorithm choice, optimization, time complexity, space complexity, edge cases, and code
 quality if code is provided.
-Consider relevance, clarity, completeness, communication, confidence indicators, examples,
-role relevance, and professionalism. Be encouraging but honest.
+
+IMPORTANT FOR "spoken_coaching":
+Write a concise, natural, human-sounding spoken coaching response (3 to 5 sentences, ~15-25 seconds when spoken aloud) tailored specifically to the candidate's actual answer above:
+1. Briefly state what was good about their answer.
+2. Point out what was missing or could be stronger.
+3. Explain specifically how to improve it.
+4. Give a concrete, natural better example phrasing ("You could phrase it like this: '...'").
+Be encouraging like a mentor. Do NOT read numeric scores, bullet lists, or markdown aloud.{next_question_block}
 
 Return ONLY this JSON:
 {{
@@ -3014,16 +3056,23 @@ Return ONLY this JSON:
     "strengths": ["max 2 points"],
     "weaknesses": ["max 2 points"],
     "better_answer": "A concise stronger answer or a corrected approach (3-5 lines)",
-    "actionable_feedback": "One short action for the next answer"
-   }}
+    "actionable_feedback": "One short action for the next answer",
+    "spoken_coaching": "Natural 3-5 sentence spoken coaching including strength, gap, how to improve, and a better phrasing example"
+   }}{next_question_schema}
 }}
 No extra text."""
 
     try:
-        result = call_ai_json(prompt, max_tokens=1100)
+        result = call_ai_json(prompt, max_tokens=1500 if should_generate_next else 1150)
         if not isinstance(result, dict) or not isinstance(result.get("feedback"), dict):
             raise ValueError("AI evaluation response did not contain a feedback object")
-        return {"feedback": _normalise_interview_feedback(result["feedback"])}
+        response_payload: Dict[str, Any] = {"feedback": _normalise_interview_feedback(result["feedback"])}
+        if should_generate_next and isinstance(result.get("next_question"), dict):
+            try:
+                response_payload["next_question"] = _normalise_interview_question(result["next_question"], next_num)
+            except Exception:
+                pass
+        return response_payload
     except HTTPException:
         raise
     except Exception as e:
@@ -3176,14 +3225,25 @@ def _normalise_interview_feedback(result: Any) -> dict:
     acceptable = result.get("acceptable")
     if not isinstance(acceptable, bool):
         acceptable = score >= 5
+    spoken_coaching = str(result.get("spoken_coaching") or result.get("spoken_acknowledgement") or "").strip()
+    better_ans = str(result.get("better_answer", "")).strip()
+    if not spoken_coaching:
+        strength_part = str(strengths[0]).strip() if strengths else "You shared a clear starting point."
+        weakness_part = str(weaknesses[0]).strip() if weaknesses else "Adding a concrete example would make it stronger."
+        spoken_coaching = (
+            f"{strength_part} However, {weakness_part} "
+            + (f"You could phrase it like this: {better_ans}" if better_ans else "")
+        ).strip()
     return {
         "score": score,
         "verdict": str(result.get("verdict", "Needs Improvement")).strip() or "Needs Improvement",
         "acceptable": acceptable,
         "strengths": [str(item).strip() for item in strengths[:3] if str(item).strip()],
         "weaknesses": [str(item).strip() for item in weaknesses[:3] if str(item).strip()],
-        "better_answer": str(result.get("better_answer", "")).strip(),
+        "better_answer": better_ans,
         "actionable_feedback": str(result.get("actionable_feedback", "")).strip(),
+        "spoken_coaching": spoken_coaching,
+        "spoken_acknowledgement": spoken_coaching,
     }
 
 
