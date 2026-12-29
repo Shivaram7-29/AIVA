@@ -266,7 +266,7 @@ const Dashboard = () => {
           animate="visible"
           className="kicker"
         >
-          PlacementAI
+          AIVA
         </Motion.span>
         <Motion.h1
           variants={vexMotion.staggerContainer(0.055, 0.04)}

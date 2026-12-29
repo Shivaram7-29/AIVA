@@ -7,8 +7,46 @@ import {
 } from 'lucide-react';
 import { PageHeader, StatCard, EmptyState } from './ui';
 import { extractError } from '../lib/api';
+import { useAppState } from '../context/AppStateContext';
+import { selectSafeVerificationUrl } from '../lib/verificationUrl';
+import { ensureAuthToken, getAuthHeaders } from '../lib/session';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
+
+const getSubmissionBadgeStyle = (status) => {
+  if (status === 'Submitted') {
+    return {
+      dot: '#34d399',
+      badgeClass: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30',
+    };
+  }
+  if (status === 'Submitted - Verification Required' || status === 'Manual Verification Required') {
+    return {
+      dot: '#fbbf24',
+      badgeClass: 'bg-amber-500/15 text-amber-300 border border-amber-500/30',
+    };
+  }
+  if (status === 'Failed') {
+    return {
+      dot: '#f87171',
+      badgeClass: 'bg-red-500/15 text-red-300 border border-red-500/30',
+    };
+  }
+  return {
+    dot: 'rgba(255,255,255,0.5)',
+    badgeClass: 'bg-white/[0.05] text-white/70 border border-white/10',
+  };
+};
+
+const getOutcomeBadgeStyle = (outcome) => {
+  if (outcome === 'Shortlisted') {
+    return 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+  }
+  if (outcome === 'Rejected') {
+    return 'bg-red-500/15 text-red-300 border border-red-500/30';
+  }
+  return 'bg-white/[0.04] text-white/60 border border-white/10';
+};
 
 /* Monochrome status config — dots + labels, no bright colors */
 const STATUS_CONFIG = {
@@ -17,9 +55,10 @@ const STATUS_CONFIG = {
   Applied:     { dot: 'rgba(255,255,255,0.6)',  icon: Check },
   Assessment:  { dot: 'rgba(255,255,255,0.5)',  icon: Edit3 },
   Interview:   { dot: 'rgba(255,255,255,0.8)',  icon: MessageSquare },
-  Submitted:   { dot: '#FFFFFF',                icon: Send },
-  'Submitted - Verification Required': { dot: 'rgba(255,255,255,0.7)', icon: AlertCircle },
-  Failed:      { dot: 'rgba(255,255,255,0.2)',  icon: AlertCircle },
+  Submitted:   { dot: '#34d399',                icon: Send },
+  'Submitted - Verification Required': { dot: '#fbbf24', icon: AlertCircle },
+  'Manual Verification Required': { dot: '#fbbf24', icon: AlertCircle },
+  Failed:      { dot: '#f87171',                icon: AlertCircle },
   Rejected:    { dot: 'rgba(255,255,255,0.2)',  icon: X },
   Offer:       { dot: '#FFFFFF',                icon: Check },
 };
@@ -41,15 +80,24 @@ const NEXT_STATUSES = {
 const AppCard = ({ app, onUpdate, onDelete }) => {
   const [expanded, setExpanded] = useState(false);
   const [updating, setUpdating] = useState(false);
-  const statusConf = STATUS_CONFIG[app.status] || STATUS_CONFIG.Saved;
+  const submissionStatus = app.submission_status || app.status || 'Saved';
+  const outcome = app.outcome || 'Awaiting response';
+  const statusConf = STATUS_CONFIG[submissionStatus] || STATUS_CONFIG.Saved;
+  const submissionBadge = getSubmissionBadgeStyle(submissionStatus);
   const StatusIcon = statusConf.icon;
   const score = app.match_score || 0;
+  const externalLink = selectSafeVerificationUrl(
+    app.external_application_url,
+    app.verification_url,
+    app.job_url
+  );
 
   const handleStatusChange = async (newStatus) => {
     setUpdating(true);
     try {
       const res = await fetch(`${API_URL}/applications/${app.app_id}`, {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({ status: newStatus }),
       });
       const data = await res.json();
@@ -59,9 +107,28 @@ const AppCard = ({ app, onUpdate, onDelete }) => {
     finally { setUpdating(false); }
   };
 
+  const handleOutcomeToggle = async (targetOutcome) => {
+    const nextOutcome = outcome === targetOutcome ? 'Awaiting response' : targetOutcome;
+    setUpdating(true);
+    try {
+      const res = await fetch(`${API_URL}/applications/${app.app_id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({ outcome: nextOutcome }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(extractError(data));
+      onUpdate(app.app_id, data.application);
+    } catch (err) { console.error('Outcome update failed:', err); }
+    finally { setUpdating(false); }
+  };
+
   const handleDelete = async () => {
     try {
-      const res = await fetch(`${API_URL}/applications/${app.app_id}`, { method: 'DELETE' });
+      const res = await fetch(`${API_URL}/applications/${app.app_id}`, {
+        method: 'DELETE',
+        headers: { ...getAuthHeaders() },
+      });
       if (res.ok) onDelete(app.app_id);
     } catch (err) { console.error('Delete failed:', err); }
   };
@@ -83,17 +150,48 @@ const AppCard = ({ app, onUpdate, onDelete }) => {
               {app.location && <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" strokeWidth={1.5} />{app.location}</span>}
             </div>
           </div>
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg" style={{ background: 'rgba(255,255,255,0.04)' }}>
-              <span className="status-dot" style={{ background: statusConf.dot }} />
-              <span className="text-[11px] font-medium text-white/70">{app.status}</span>
+          <div className="flex items-center gap-2 flex-shrink-0 flex-wrap justify-end">
+            <div className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg ${submissionBadge.badgeClass}`}>
+              <span className="status-dot" style={{ background: submissionBadge.dot }} />
+              <span className="text-[11px] font-medium">{submissionStatus}</span>
             </div>
-            <div className="text-[14px] font-medium text-white">{score}%</div>
+            <div className={`px-2.5 py-1 rounded-lg text-[11px] font-medium ${getOutcomeBadgeStyle(outcome)}`}>
+              {outcome}
+            </div>
+            {score > 0 && <div className="text-[14px] font-medium text-white">{score}%</div>}
           </div>
         </div>
-        <div className="flex items-center gap-4 mt-2 text-[11px] text-white/30">
-          <span className="flex items-center gap-1"><Clock className="w-3 h-3" strokeWidth={1.5} />Found: {formatDate(app.date_found)}</span>
-          {app.date_applied && <span className="flex items-center gap-1"><Send className="w-3 h-3" strokeWidth={1.5} />Applied: {formatDate(app.date_applied)}</span>}
+        <div className="flex items-center gap-4 mt-2 text-[11px] text-white/35 flex-wrap">
+          {app.employment_type && <span>{app.employment_type}</span>}
+          <span className="flex items-center gap-1">
+            <Clock className="w-3 h-3" strokeWidth={1.5} />
+            Attempted: {formatDate(app.date_applied || app.date_found)}
+          </span>
+        </div>
+
+        {/* Mutually exclusive recruiter outcome controls */}
+        <div className="flex items-center gap-4 mt-3 pt-3" style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+          <span className="text-[11px] uppercase tracking-wider text-white/40">Recruiter Outcome:</span>
+          <label className="inline-flex items-center gap-2 text-[12px] text-white/80 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={outcome === 'Shortlisted'}
+              disabled={updating}
+              onChange={() => handleOutcomeToggle('Shortlisted')}
+              className="accent-emerald-400 w-3.5 h-3.5 rounded cursor-pointer"
+            />
+            <span className={outcome === 'Shortlisted' ? 'text-emerald-300 font-medium' : ''}>Shortlisted</span>
+          </label>
+          <label className="inline-flex items-center gap-2 text-[12px] text-white/80 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={outcome === 'Rejected'}
+              disabled={updating}
+              onChange={() => handleOutcomeToggle('Rejected')}
+              className="accent-red-400 w-3.5 h-3.5 rounded cursor-pointer"
+            />
+            <span className={outcome === 'Rejected' ? 'text-red-300 font-medium' : ''}>Rejected</span>
+          </label>
         </div>
       </div>
 
@@ -136,9 +234,14 @@ const AppCard = ({ app, onUpdate, onDelete }) => {
           {expanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
           {expanded ? 'Less' : 'Details'}
         </button>
-        {app.job_url && (
-          <a href={app.job_url} target="_blank" rel="noopener noreferrer" className="text-[12px] text-white/60 hover:text-white flex items-center gap-1 ml-2 transition-colors">
-            <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.5} />Job Page
+        {externalLink && (
+          <a href={externalLink} target="_blank" rel="noopener noreferrer" className="text-[12px] text-white/60 hover:text-white flex items-center gap-1 ml-2 transition-colors">
+            <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.5} />External Page
+          </a>
+        )}
+        {app.job_url && app.job_url !== externalLink && (
+          <a href={app.job_url} target="_blank" rel="noopener noreferrer" className="text-[12px] text-white/50 hover:text-white flex items-center gap-1 ml-2 transition-colors">
+            <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.5} />Job Listing
           </a>
         )}
         <div className="flex-1" />
@@ -170,6 +273,8 @@ const AppCard = ({ app, onUpdate, onDelete }) => {
 
 /* ── MAIN ───────────────────────────────────────────────────── */
 const ApplicationTracker = () => {
+  const { displayUser } = useAppState();
+  const userId = displayUser?.id || displayUser?.email || 'demo-guest';
   const [applications, setApplications] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
@@ -178,7 +283,10 @@ const ApplicationTracker = () => {
   const fetchApplications = async () => {
     setIsLoading(true); setError('');
     try {
-      const res = await fetch(`${API_URL}/applications`);
+      await ensureAuthToken();
+      const res = await fetch(`${API_URL}/applications`, {
+        headers: { ...getAuthHeaders() },
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(extractError(data, 'Failed to load applications'));
       setApplications(data.applications || []);
@@ -187,18 +295,45 @@ const ApplicationTracker = () => {
     } finally { setIsLoading(false); }
   };
 
-  useEffect(() => { fetchApplications(); }, []);
+  useEffect(() => { fetchApplications(); }, [userId]);
 
   const handleUpdate = (app_id, updatedApp) => setApplications((prev) => prev.map((a) => (a.app_id === app_id ? updatedApp : a)));
   const handleDelete = (app_id) => setApplications((prev) => prev.filter((a) => a.app_id !== app_id));
 
-  const filteredApps = statusFilter === 'all' ? applications : applications.filter((a) => a.status === statusFilter);
+  const filteredApps = statusFilter === 'all'
+    ? applications
+    : applications.filter((a) => {
+        const subStatus = a.submission_status || a.status || 'Saved';
+        const outcome = a.outcome || 'Awaiting response';
+        if (['Shortlisted', 'Rejected', 'Awaiting response'].includes(statusFilter)) {
+          return outcome === statusFilter;
+        }
+        return subStatus === statusFilter;
+      });
 
   const stats = {
     total: applications.length,
-    applied: applications.filter((a) => a.status === 'Applied').length,
-    interview: applications.filter((a) => a.status === 'Interview').length,
-    offer: applications.filter((a) => a.status === 'Offer').length,
+    submitted: applications.filter((a) => (a.submission_status || a.status) === 'Submitted').length,
+    shortlisted: applications.filter((a) => a.outcome === 'Shortlisted').length,
+    awaiting: applications.filter((a) => (a.outcome || 'Awaiting response') === 'Awaiting response').length,
+  };
+
+  const filterOptions = [
+    'all',
+    'Submitted',
+    'Submitted - Verification Required',
+    'Failed',
+    'Shortlisted',
+    'Rejected',
+    'Awaiting response',
+  ];
+
+  const filterCount = (option) => {
+    if (option === 'all') return applications.length;
+    if (['Shortlisted', 'Rejected', 'Awaiting response'].includes(option)) {
+      return applications.filter((a) => (a.outcome || 'Awaiting response') === option).length;
+    }
+    return applications.filter((a) => (a.submission_status || a.status) === option).length;
   };
 
   return (
@@ -218,15 +353,15 @@ const ApplicationTracker = () => {
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <StatCard label="Total" value={stats.total} />
-        <StatCard label="Applied" value={stats.applied} />
-        <StatCard label="Interview" value={stats.interview} />
-        <StatCard label="Offer" value={stats.offer} />
+        <StatCard label="Submitted" value={stats.submitted} />
+        <StatCard label="Shortlisted" value={stats.shortlisted} />
+        <StatCard label="Awaiting response" value={stats.awaiting} />
       </div>
 
       {/* Filter */}
       <div className="flex items-center gap-2 flex-wrap">
         <Filter className="w-4 h-4 text-white/30" strokeWidth={1.5} />
-        {['all', 'Saved', 'Applying', 'Applied', 'Assessment', 'Interview', 'Submitted', 'Submitted - Verification Required', 'Failed', 'Rejected', 'Offer'].map((status) => (
+        {filterOptions.map((status) => (
           <button
             key={status}
             onClick={() => setStatusFilter(status)}
@@ -238,7 +373,7 @@ const ApplicationTracker = () => {
             }}
           >
             {status === 'all' ? 'All' : status}{' '}
-            {status !== 'all' && `(${applications.filter((a) => a.status === status).length})`}
+            {status !== 'all' && `(${filterCount(status)})`}
           </button>
         ))}
       </div>

@@ -162,7 +162,7 @@ const Login = () => {
             animate="visible"
             className="text-[28px] font-semibold tracking-[-0.03em] text-ink inline-block"
           >
-            PlacementAI
+            AIVA
           </Motion.span>
           <Motion.p
             initial={vexMotion.prefersReduced ? { opacity: 0 } : { opacity: 0, y: 6, filter: 'blur(4px)' }}

@@ -622,6 +622,229 @@ class GroqBudgetTests(unittest.TestCase):
         res4 = worker4.submit({})
         self.assertEqual(res4["status"], "Submitted")
 
+    def test_browser_agent_preserves_external_url_and_blocks_adzuna_search_urls(self):
+        class FakeLocator:
+            def __init__(self, count_val=1, text_val=""):
+                self._count = count_val
+                self._text = text_val
+
+            @property
+            def first(self):
+                return self
+
+            def count(self):
+                return self._count
+
+            def is_visible(self):
+                return True
+
+            def nth(self, _idx):
+                return self
+
+            def click(self, timeout=None):
+                pass
+
+            def inner_text(self, timeout=None):
+                return self._text
+
+        class RedirectingSubmitPage:
+            def __init__(self, start_url, post_submit_url, body_text):
+                self.url = start_url
+                self._post_submit_url = post_submit_url
+                self._body_text = body_text
+
+            def title(self):
+                return "Application"
+
+            def wait_for_load_state(self, *_args, **_kwargs):
+                self.url = self._post_submit_url
+
+            def wait_for_timeout(self, _ms):
+                pass
+
+            def locator(self, selector):
+                if selector == "body":
+                    return FakeLocator(text_val=self._body_text)
+                if "password" in selector:
+                    return FakeLocator(count_val=0)
+                if selector == "input,textarea,select":
+                    return FakeLocator(count_val=1)
+                loc = FakeLocator(count_val=1)
+                orig_click = loc.click
+                def click_and_nav(timeout=None):
+                    orig_click(timeout=timeout)
+                    self.url = self._post_submit_url
+                loc.click = click_and_nav
+                return loc
+
+        # 1. If post-submit navigates to an Adzuna search URL with a generated answer query,
+        #    it must NOT report Submitted and must return the preserved external application URL.
+        original_ats_url = "https://boards.greenhouse.io/acme/jobs/12345"
+        adzuna_search_url = (
+            "https://www.adzuna.in/search?q=The+candidate+is+eager+to+apply+their+strong+Python+skills"
+        )
+        worker = main.BrowserApplicationWorker(original_ats_url, {}, {}, {}, "resume.pdf")
+        worker.page = RedirectingSubmitPage(
+            original_ats_url,
+            adzuna_search_url,
+            "Search results for The candidate is eager to apply",
+        )
+        result = worker.submit({})
+        self.assertEqual(result["status"], "Submitted - Verification Required")
+        self.assertEqual(result["url"], original_ats_url)
+        self.assertNotIn("adzuna.in/search", result["url"])
+
+        # 2. Disallowed URLs (Adzuna search, localhost dashboard, empty) are rejected by _select_safe_verification_url
+        self.assertEqual(
+            main._select_safe_verification_url(
+                adzuna_search_url,
+                "http://localhost:5173/dashboard",
+                "http://127.0.0.1:8000/",
+                "",
+            ),
+            "",
+        )
+        # 3. Missing URL fallback returns empty string rather than inventing a URL
+        worker_no_url = main.BrowserApplicationWorker("http://localhost:5173/dashboard", {}, {}, {}, "resume.pdf")
+        self.assertEqual(worker_no_url.original_app_url, "")
+
+    def test_application_tracker_save_duplicate_isolation_and_outcomes(self):
+        import tempfile
+        from fastapi.testclient import TestClient
+
+        orig_dir = main._APPLICATIONS_DIR
+        orig_users_file = main._USERS_FILE
+        with tempfile.TemporaryDirectory() as tmpdir:
+            apps_dir = main.os.path.join(tmpdir, "apps")
+            main.os.makedirs(apps_dir, exist_ok=True)
+            main._APPLICATIONS_DIR = apps_dir
+            main._USERS_FILE = main.os.path.join(tmpdir, "users.json")
+            try:
+                client = TestClient(main.app)
+
+                # Unauthenticated or forged X-User-Id without valid Bearer token is rejected
+                self.assertEqual(client.get("/applications").status_code, 401)
+                self.assertEqual(client.get("/applications", headers={"X-User-Id": "user-a"}).status_code, 401)
+                self.assertEqual(
+                    client.get("/applications", headers={"Authorization": "Bearer invalid.token"}).status_code,
+                    401,
+                )
+
+                # Sign up two distinct users to obtain cryptographically signed Bearer tokens
+                signup_a = client.post(
+                    "/auth/signup",
+                    json={"name": "User A", "email": "usera@example.com", "password": "password123"},
+                )
+                self.assertEqual(signup_a.status_code, 200)
+                token_a = signup_a.json()["token"]
+                user_a_id = signup_a.json()["user"]["id"]
+
+                signup_b = client.post(
+                    "/auth/signup",
+                    json={"name": "User B", "email": "userb@example.com", "password": "password123"},
+                )
+                self.assertEqual(signup_b.status_code, 200)
+                token_b = signup_b.json()["token"]
+
+                headers_a = {"Authorization": f"Bearer {token_a}"}
+                headers_b = {"Authorization": f"Bearer {token_b}"}
+
+                # Tampering with token signature is rejected
+                tampered_token = token_a[:-4] + ("AAAA" if not token_a.endswith("AAAA") else "BBBB")
+                self.assertEqual(
+                    client.get("/applications", headers={"Authorization": f"Bearer {tampered_token}"}).status_code,
+                    401,
+                )
+
+                payload = {
+                    "job_title": "Backend Engineer",
+                    "company": "Acme Corp",
+                    "location": "Bangalore",
+                    "employment_type": "Full Time",
+                    "description": "Build FastAPI services.",
+                    "job_url": "https://www.adzuna.in/land/ad/999",
+                    "external_application_url": "https://boards.greenhouse.io/acme/jobs/999",
+                    "job_id": "job-999",
+                    "submission_status": "Submitted - Verification Required",
+                }
+
+                # 1. Save uncertain submission for user-a (even if body tries to spoof user_id)
+                res_save = client.post("/applications", json={**payload, "user_id": "spoofed"}, headers=headers_a)
+                self.assertEqual(res_save.status_code, 200)
+                body_a = res_save.json()
+                app_id = body_a["app_id"]
+                self.assertEqual(body_a["application"]["submission_status"], "Submitted - Verification Required")
+                self.assertEqual(body_a["application"]["outcome"], "Awaiting response")
+                self.assertEqual(body_a["application"]["user_id"], user_a_id)
+
+                # 2. Prevent duplicate save for same user
+                res_dup = client.post("/applications", json=payload, headers=headers_a)
+                self.assertEqual(res_dup.status_code, 409)
+
+                # 3. User isolation: user-b cannot see or modify user-a's application even if forging X-User-Id
+                spoofed_headers_b = {**headers_b, "X-User-Id": user_a_id}
+                res_list_b = client.get("/applications", headers=spoofed_headers_b)
+                self.assertEqual(res_list_b.status_code, 200)
+                self.assertEqual(res_list_b.json()["total"], 0)
+                self.assertEqual(client.get(f"/applications/{app_id}", headers=spoofed_headers_b).status_code, 403)
+                self.assertEqual(
+                    client.patch(f"/applications/{app_id}", json={"outcome": "Shortlisted"}, headers=spoofed_headers_b).status_code,
+                    403,
+                )
+                self.assertEqual(client.delete(f"/applications/{app_id}", headers=spoofed_headers_b).status_code, 403)
+
+                # 4. User-a sees their application
+                res_list_a = client.get("/applications", headers=headers_a)
+                self.assertEqual(res_list_a.status_code, 200)
+                self.assertEqual(res_list_a.json()["total"], 1)
+
+                # 5. Outcome updates preserve submission_status and persist across reads
+                res_short = client.patch(
+                    f"/applications/{app_id}",
+                    json={"outcome": "Shortlisted"},
+                    headers=headers_a,
+                )
+                self.assertEqual(res_short.status_code, 200)
+                self.assertEqual(res_short.json()["application"]["outcome"], "Shortlisted")
+                self.assertEqual(res_short.json()["application"]["submission_status"], "Submitted - Verification Required")
+
+                res_rej = client.patch(
+                    f"/applications/{app_id}",
+                    json={"outcome": "Rejected"},
+                    headers=headers_a,
+                )
+                self.assertEqual(res_rej.status_code, 200)
+                self.assertEqual(res_rej.json()["application"]["outcome"], "Rejected")
+
+                # Verify persistence via GET
+                res_get = client.get(f"/applications/{app_id}", headers=headers_a)
+                self.assertEqual(res_get.status_code, 200)
+                self.assertEqual(res_get.json()["outcome"], "Rejected")
+                self.assertEqual(res_get.json()["submission_status"], "Submitted - Verification Required")
+            finally:
+                main._APPLICATIONS_DIR = orig_dir
+                main._USERS_FILE = orig_users_file
+
+    def test_playwright_available_and_missing_executable_error_is_clear(self):
+        self.assertTrue(main.PLAYWRIGHT_AVAILABLE)
+        from fastapi.testclient import TestClient
+
+        orig_start = main.BrowserApplicationWorker.start
+        main.BrowserApplicationWorker.start = lambda _self: (_ for _ in ()).throw(
+            RuntimeError("Executable doesn't exist at C:\\ms-playwright\\chromium")
+        )
+        try:
+            client = TestClient(main.app)
+            res = client.post(
+                "/application/agent/start",
+                files={"file": ("resume.pdf", b"%PDF-1.4\n%fake\n", "application/pdf")},
+                data={"job": '{"redirect_url": "https://jobs.example.com/apply"}', "prepared": "{}"},
+            )
+            self.assertEqual(res.status_code, 503)
+            self.assertIn("Chromium browser executable is missing", res.json()["detail"])
+        finally:
+            main.BrowserApplicationWorker.start = orig_start
+
 
 if __name__ == "__main__":
     unittest.main()

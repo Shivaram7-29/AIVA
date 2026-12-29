@@ -18,6 +18,8 @@ import { LoadingState } from './components/ui';
 import { AppStateProvider, useAppState } from './context/AppStateContext';
 
 const CodingRound = lazy(() => import('./components/coding/CodingRound'));
+const JobCodingPrep = lazy(() => import('./components/coding/JobCodingPrep'));
+const MyCodingPreparations = lazy(() => import('./components/coding/MyCodingPreparations'));
 
 function AppRoutes() {
   const { settings } = useAppState();
@@ -43,6 +45,22 @@ function AppRoutes() {
               element={
                 <Suspense fallback={<LoadingState message="Loading coding workspace…" />}>
                   <CodingRound />
+                </Suspense>
+              }
+            />
+            <Route
+              path="job-coding-prep"
+              element={
+                <Suspense fallback={<LoadingState message="Loading job coding prep…" />}>
+                  <JobCodingPrep />
+                </Suspense>
+              }
+            />
+            <Route
+              path="coding-preparations"
+              element={
+                <Suspense fallback={<LoadingState message="Loading coding preparations…" />}>
+                  <MyCodingPreparations />
                 </Suspense>
               }
             />
@@ -80,7 +98,7 @@ function ComingSoon({ title }) {
       <h2 className="vex-page-title mt-2">{title}</h2>
       <p className="text-[14px] text-muted mt-3 max-w-md leading-relaxed">
         Something useful is being built. We're crafting this module with the
-        same care as the rest of PlacementAI — check back soon.
+        same care as the rest of AIVA — check back soon.
       </p>
       <div className="mt-6 inline-flex items-center gap-1.5 text-[13px] text-muted-2">
         <span>In the meantime, explore</span>

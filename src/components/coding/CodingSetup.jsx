@@ -2,6 +2,7 @@ import React from 'react';
 import { Code2, Play, ShieldCheck, Timer, Loader2, ArrowRight, Terminal } from 'lucide-react';
 import { PageHeader, StatCard, ErrorBanner } from '../ui';
 import { LANGUAGE_OPTIONS, getDifficultyPillStyle } from './codingApi';
+import MyCodingPreparations from './MyCodingPreparations';
 
 const DIFFICULTY_BREAKDOWN = [
   { level: 'Easy', points: 20, count: 1, detail: 'Core fundamentals, arrays, strings, or hashing.' },
@@ -210,6 +211,9 @@ const CodingSetup = ({
           </div>
         </div>
       </section>
+
+      {/* Job-Specific Coding Preparations */}
+      <MyCodingPreparations embedded />
     </div>
   );
 };

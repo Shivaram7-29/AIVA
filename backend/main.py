@@ -1,4 +1,4 @@
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Header
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Header, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from pydantic import BaseModel, Field
@@ -7,6 +7,7 @@ import pymupdf  # PyMuPDF (modern import — the legacy 'import fitz' alias is d
 import json
 import asyncio
 import os
+import sys
 import time
 import traceback
 import urllib.request
@@ -15,6 +16,9 @@ from groq import Groq
 import groq
 from dotenv import load_dotenv
 import hashlib
+import hmac
+import base64
+import secrets
 import datetime
 import math
 import random
@@ -28,14 +32,18 @@ from dataclasses import dataclass, field
 from concurrent.futures import ThreadPoolExecutor
 
 from coding_router import recover_interrupted_coding_attempts, router as coding_router
+import job_coding_prep
 
 try:
     from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeoutError
     PLAYWRIGHT_AVAILABLE = True
-except ImportError:
+    _PLAYWRIGHT_IMPORT_ERROR = ""
+except ImportError as _pw_exc:
     sync_playwright = None
     PlaywrightTimeoutError = TimeoutError
     PLAYWRIGHT_AVAILABLE = False
+    _PLAYWRIGHT_IMPORT_ERROR = f"{type(_pw_exc).__name__}: {_pw_exc}"
+    print(f"[BrowserAgent] Playwright import failed in {sys.executable}: {_PLAYWRIGHT_IMPORT_ERROR}")
 
 # Load environment variables from .env file
 load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
@@ -58,6 +66,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(coding_router)
+job_coding_prep.configure_auth_resolver(lambda req: _resolve_application_user_id(req))
+app.include_router(job_coding_prep.router)
 
 # ---------- Configure Groq AI (FREE — no billing required) ----------
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
@@ -4108,16 +4118,22 @@ def _search_adzuna_jobs(query: str, location: str, page: int = 1) -> list:
 
     jobs = []
     for job in raw.get("results", []):
+        employment_parts = [
+            str(job.get(k, "")).replace("_", " ").strip()
+            for k in ("contract_time", "contract_type")
+            if job.get(k)
+        ]
         jobs.append({
-            "id":          job.get("id", ""),
-            "title":       job.get("title", ""),
-            "company":     job.get("company", {}).get("display_name", "Not specified"),
-            "location":    job.get("location", {}).get("display_name", location),
-            "description": job.get("description", ""),
-            "salary_min":  job.get("salary_min"),
-            "salary_max":  job.get("salary_max"),
-            "created":     job.get("created", ""),
-            "redirect_url": job.get("redirect_url", ""),
+            "id":              job.get("id", ""),
+            "title":           job.get("title", ""),
+            "company":         job.get("company", {}).get("display_name", "Not specified"),
+            "location":        job.get("location", {}).get("display_name", location),
+            "description":     job.get("description", ""),
+            "employment_type": ", ".join(dict.fromkeys(p.title() for p in employment_parts if p)),
+            "salary_min":      job.get("salary_min"),
+            "salary_max":      job.get("salary_max"),
+            "created":         job.get("created", ""),
+            "redirect_url":    job.get("redirect_url", ""),
         })
     return jobs
 
@@ -4886,9 +4902,11 @@ async def recommend_jobs(
     }
     original_meta_map: dict = {
         str(j.get("id", "")): {
-            "salary_min": j.get("salary_min"),
-            "salary_max": j.get("salary_max"),
-            "created":    j.get("created", ""),
+            "description":     j.get("description", ""),
+            "employment_type": j.get("employment_type", ""),
+            "salary_min":      j.get("salary_min"),
+            "salary_max":      j.get("salary_max"),
+            "created":         j.get("created", ""),
         }
         for j in jobs_to_match
     }
@@ -4977,6 +4995,8 @@ async def recommend_jobs(
             "evidence":         _safe_str_list(item.get("evidence")),
             "match_summary":    str(item.get("match_summary", "")),
             # Real Adzuna metadata — sourced from API, NOT from the AI
+            "description":      str(meta.get("description", item.get("description", ""))),
+            "employment_type":  str(meta.get("employment_type", item.get("employment_type", ""))),
             "salary_min":       meta.get("salary_min"),
             "salary_max":       meta.get("salary_max"),
             "created":          meta.get("created", ""),
@@ -5855,6 +5875,38 @@ def _agent_url(url: str) -> str:
     return parsed.geturl()
 
 
+def _is_disallowed_verification_url(url: str) -> bool:
+    """Return True if URL is an Adzuna search URL, AIVA dashboard URL, or invalid."""
+    raw = str(url or "").strip()
+    if not raw:
+        return True
+    try:
+        parsed = urllib.parse.urlparse(raw)
+    except Exception:
+        return True
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return True
+    host = (parsed.hostname or "").lower()
+    path = (parsed.path or "").lower()
+    query = urllib.parse.parse_qs(parsed.query or "")
+    if host in {"localhost", "127.0.0.1", "::1"}:
+        return True
+    if "adzuna." in host:
+        if path.startswith("/search") or "/jobs/search" in path:
+            return True
+        if any(k in query for k in ("q", "what", "where")):
+            return True
+    return False
+
+
+def _select_safe_verification_url(*candidates: str) -> str:
+    for candidate in candidates:
+        cleaned = str(candidate or "").strip()
+        if cleaned and not _is_disallowed_verification_url(cleaned):
+            return cleaned
+    return ""
+
+
 _PLACEHOLDER_PROFILE_VALUES = {
     "not specified", "n/a", "na", "none", "null", "unknown", "unavailable", "-", "--",
 }
@@ -6049,7 +6101,7 @@ def _agent_sync_extract_fields(page) -> list:
         required:el.required || el.getAttribute('aria-required') === 'true',
         options:el.tagName.toLowerCase() === 'select' ? Array.from(el.options).map(x => ({label:x.textContent.trim(),value:x.value})) : [],
         value:el.value || ''};
-    }).filter(x => !['hidden','submit','button','reset'].includes(x.input_type))""")
+    }).filter(x => !['hidden','submit','button','reset','search'].includes(x.input_type))""")
 
 
 def _agent_sync_blockers(page) -> list:
@@ -6124,7 +6176,9 @@ class BrowserApplicationWorker:
         self.executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="placementai-playwright")
         self.pw = self.browser = self.context = self.page = None
         self.fields, self.mapped_fields, self.warnings = [], [], []
-        self.current_url = app_url
+        self.original_app_url = _select_safe_verification_url(app_url)
+        self.external_application_url = self.original_app_url
+        self.current_url = self.original_app_url or app_url
         self.status, self.closed = "starting", False
         self.submit_attempted = False
 
@@ -6140,7 +6194,15 @@ class BrowserApplicationWorker:
         self.page = self.context.new_page()
         self.page.goto(self.app_url, wait_until="domcontentloaded", timeout=30000)
         self.page.wait_for_timeout(500)
-        self.current_url = self.page.url
+        landed_url = self.page.url
+        safe_landed = _select_safe_verification_url(landed_url, self.original_app_url)
+        if safe_landed:
+            self.external_application_url = safe_landed
+        self.current_url = self.external_application_url
+        if _is_disallowed_verification_url(landed_url):
+            self.warnings.append(
+                "This listing redirected to a job search page instead of an application form. Open the original job listing manually."
+            )
         self.fields = _agent_sync_extract_fields(self.page)
         self.warnings = _agent_sync_blockers(self.page)
         for original in self.fields:
@@ -6227,12 +6289,14 @@ class BrowserApplicationWorker:
         )
 
         deadline = time.monotonic() + 12.0
-        last_url = pre_submit_url
+        preserved_url = _select_safe_verification_url(
+            self.external_application_url,
+            self.original_app_url,
+            pre_submit_url,
+        )
         while True:
             url, body = self._read_page_signals()
-            if url:
-                last_url = url
-                self.current_url = url
+            url_is_disallowed = bool(url and _is_disallowed_verification_url(url))
 
             try:
                 blockers = _agent_sync_blockers(self.page)
@@ -6243,14 +6307,22 @@ class BrowserApplicationWorker:
                 return (
                     "Manual Verification Required",
                     f"Submission paused for manual verification: {blockers[0]}",
-                    last_url,
+                    preserved_url,
+                )
+
+            if url_is_disallowed:
+                return (
+                    "Submitted - Verification Required",
+                    "The page navigated to a search results page instead of an application confirmation. Verify the application manually on the original external application page.",
+                    preserved_url,
                 )
 
             if body and error_re.search(body):
-                return "Failed", "The external site reported a submission error.", last_url
+                return "Failed", "The external site reported a submission error.", preserved_url
 
             if success_re.search(body) or (url and url != pre_submit_url and success_url_re.search(url.lower())):
-                return "Submitted", "Submission success was detected.", last_url
+                confirmed_url = _select_safe_verification_url(url, preserved_url)
+                return "Submitted", "Submission success was detected.", confirmed_url
 
             if time.monotonic() >= deadline:
                 break
@@ -6262,7 +6334,7 @@ class BrowserApplicationWorker:
         return (
             "Submitted - Verification Required",
             "The submit action was sent, but the external page did not finish responding or show a clear confirmation. Verify the application manually before re-applying.",
-            last_url,
+            preserved_url,
         )
 
     def submit(self, values):
@@ -6298,11 +6370,11 @@ class BrowserApplicationWorker:
         try:
             submit_control.click(timeout=15000)
         except PlaywrightTimeoutError:
-            url = self.current_url
-            try:
-                url = self.page.url or url
-            except Exception:
-                pass
+            url = _select_safe_verification_url(
+                self.external_application_url,
+                self.original_app_url,
+                pre_submit_url,
+            )
             self.status = "Submitted - Verification Required"
             return {
                 "status": self.status,
@@ -6313,8 +6385,13 @@ class BrowserApplicationWorker:
             }
 
         status, message, url = self._detect_submission_outcome(pre_submit_url)
+        safe_url = _select_safe_verification_url(
+            url,
+            self.external_application_url,
+            self.original_app_url,
+        )
         self.status = status
-        return {"status": status, "message": message, "url": url, "missing_fields": [], "fields": self.mapped_fields}
+        return {"status": status, "message": message, "url": safe_url, "missing_fields": [], "fields": self.mapped_fields}
 
     def close(self):
         if self.closed:
@@ -6394,6 +6471,7 @@ async def start_application_agent(
     candidate_user: str = Form("{}"),
 ):
     if not PLAYWRIGHT_AVAILABLE:
+        print(f"[BrowserAgent] Playwright unavailable in {sys.executable}: {_PLAYWRIGHT_IMPORT_ERROR}")
         raise HTTPException(status_code=503, detail="Browser automation is unavailable. Install backend requirements and run `python -m playwright install chromium`, then retry.")
     if file.content_type != "application/pdf":
         raise HTTPException(status_code=400, detail="Only PDF files are accepted.")
@@ -6442,6 +6520,8 @@ async def start_application_agent(
     except HTTPException:
         raise
     except Exception as exc:
+        print(f"[BrowserAgent] Browser launch/start failed in {sys.executable}: {type(exc).__name__}: {exc}")
+        traceback.print_exc()
         try:
             await worker.call("close")
             worker.executor.shutdown(wait=True, cancel_futures=True)
@@ -6449,6 +6529,11 @@ async def start_application_agent(
             pass
         try: os.remove(handle.name)
         except OSError: pass
+        if "executable doesn't exist" in str(exc).lower():
+            raise HTTPException(
+                status_code=503,
+                detail="Chromium browser executable is missing in the backend environment. Run `python -m playwright install chromium` in backend/.venv and retry.",
+            )
         raise HTTPException(status_code=502, detail=f"Could not open the application page: {type(exc).__name__}. Try completing it manually.")
 
 
@@ -6494,12 +6579,24 @@ async def application_agent_submit(session_id: str, request: ApplicationAgentSub
                 session.warnings.append(result["error"])
             raise HTTPException(status_code=409, detail=result["error"])
         status, message, url = result["status"], result["message"], result["url"]
+        safe_url = _select_safe_verification_url(
+            url,
+            getattr(session.worker, "external_application_url", ""),
+            getattr(session.worker, "original_app_url", ""),
+            session.job.get("redirect_url", ""),
+            session.prepared.get("application_url", ""),
+        )
         session.status = status
         session.mapped_fields = result.get("fields", session.mapped_fields)
         session.missing_fields = result.get("missing_fields", [])
-        record = _agent_application_record(session, status, message, url)
-        app_id = _save_application(record)
-        response = {"session_id": session.session_id, "status": status, "message": message, "application": record, "app_id": app_id, "verification_url": url}
+        record = _agent_application_record(session, status, message, safe_url)
+        response = {
+            "session_id": session.session_id,
+            "status": status,
+            "message": message,
+            "application": record,
+            "verification_url": safe_url,
+        }
         await _agent_close(session_id)
         return response
     except PlaywrightTimeoutError:
@@ -6550,7 +6647,9 @@ def _load_applications() -> list:
         if fname.endswith(".json"):
             try:
                 with open(os.path.join(_APPLICATIONS_DIR, fname), "r", encoding="utf-8") as f:
-                    apps.append(json.load(f))
+                    loaded = json.load(f)
+                    if isinstance(loaded, dict):
+                        apps.append(loaded)
             except Exception:
                 continue
     # Sort by date_applied descending
@@ -6573,12 +6672,257 @@ def _save_application(app_data: dict) -> str:
     return app_id
 
 
+_VALID_OUTCOMES = ("Awaiting response", "Shortlisted", "Rejected")
+_USERS_FILE = os.path.join(os.path.dirname(__file__), "data", "users.json")
+_AUTH_SECRET_FILE = os.path.join(os.path.dirname(__file__), "data", ".auth_secret")
+_AUTH_TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60
+_auth_lock = threading.Lock()
+
+
+def _get_auth_secret() -> bytes:
+    env_secret = os.environ.get("AIVA_AUTH_SECRET", "").strip()
+    if env_secret:
+        return env_secret.encode("utf-8")
+    os.makedirs(os.path.dirname(_AUTH_SECRET_FILE), exist_ok=True)
+    if os.path.exists(_AUTH_SECRET_FILE):
+        try:
+            with open(_AUTH_SECRET_FILE, "r", encoding="utf-8") as f:
+                existing = f.read().strip()
+                if existing:
+                    return existing.encode("utf-8")
+        except OSError:
+            pass
+    generated = secrets.token_hex(32)
+    try:
+        with open(_AUTH_SECRET_FILE, "w", encoding="utf-8") as f:
+            f.write(generated)
+    except OSError:
+        pass
+    return generated.encode("utf-8")
+
+
+def _b64url_encode(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def _b64url_decode(text: str) -> bytes:
+    pad = "=" * (-len(text) % 4)
+    return base64.urlsafe_b64decode(text + pad)
+
+
+def _issue_auth_token(user: dict) -> str:
+    now = int(time.time())
+    payload = {
+        "sub": str(user["id"]),
+        "email": str(user.get("email", "")),
+        "name": str(user.get("name", "")),
+        "is_demo": bool(user.get("is_demo", False)),
+        "iat": now,
+        "exp": now + _AUTH_TOKEN_TTL_SECONDS,
+    }
+    payload_b64 = _b64url_encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
+    sig = hmac.new(_get_auth_secret(), payload_b64.encode("ascii"), hashlib.sha256).digest()
+    return f"{payload_b64}.{_b64url_encode(sig)}"
+
+
+def _verify_auth_token(token: str) -> dict:
+    raw = str(token or "").strip()
+    if "." not in raw:
+        raise HTTPException(status_code=401, detail="Invalid or missing authentication token.")
+    payload_b64, sig_b64 = raw.split(".", 1)
+    expected_sig = hmac.new(_get_auth_secret(), payload_b64.encode("ascii"), hashlib.sha256).digest()
+    try:
+        provided_sig = _b64url_decode(sig_b64)
+    except Exception:
+        raise HTTPException(status_code=401, detail="Invalid authentication token.")
+    if not hmac.compare_digest(expected_sig, provided_sig):
+        raise HTTPException(status_code=401, detail="Invalid authentication token signature.")
+    try:
+        payload = json.loads(_b64url_decode(payload_b64).decode("utf-8"))
+    except Exception:
+        raise HTTPException(status_code=401, detail="Malformed authentication token.")
+    if not isinstance(payload, dict) or not payload.get("sub"):
+        raise HTTPException(status_code=401, detail="Invalid authentication token payload.")
+    if int(payload.get("exp", 0)) < int(time.time()):
+        raise HTTPException(status_code=401, detail="Authentication token expired. Please sign in again.")
+    return payload
+
+
+def _hash_password(password: str, salt: str = "") -> tuple[str, str]:
+    actual_salt = salt or secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256", password.encode("utf-8"), actual_salt.encode("utf-8"), 120_000
+    ).hex()
+    return actual_salt, digest
+
+
+def _load_users() -> list:
+    os.makedirs(os.path.dirname(_USERS_FILE), exist_ok=True)
+    if not os.path.exists(_USERS_FILE):
+        return []
+    try:
+        with open(_USERS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, list) else []
+    except Exception:
+        return []
+
+
+def _save_users(users: list) -> None:
+    os.makedirs(os.path.dirname(_USERS_FILE), exist_ok=True)
+    with open(_USERS_FILE, "w", encoding="utf-8") as f:
+        json.dump(users, f, indent=2)
+
+
+def _public_user(user: dict) -> dict:
+    return {
+        "id": str(user["id"]),
+        "name": str(user.get("name", "")),
+        "email": str(user.get("email", "")),
+        "provider": str(user.get("provider", "local")),
+        "isDemo": bool(user.get("is_demo", False)),
+    }
+
+
+class AuthSignUpRequest(BaseModel):
+    name: str
+    email: str
+    password: str
+
+
+class AuthLoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class AuthProfileUpdateRequest(BaseModel):
+    name: str
+    email: str
+
+
+@app.post("/auth/signup")
+async def auth_signup(payload: AuthSignUpRequest):
+    clean_name = payload.name.strip()
+    clean_email = payload.email.strip().lower()
+    if len(clean_name) < 2:
+        raise HTTPException(status_code=400, detail="Name must be at least 2 characters.")
+    if "@" not in clean_email or "." not in clean_email:
+        raise HTTPException(status_code=400, detail="Enter a valid email address.")
+    if len(payload.password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters.")
+    with _auth_lock:
+        users = _load_users()
+        if any(str(u.get("email", "")).lower() == clean_email for u in users):
+            raise HTTPException(status_code=409, detail="An account with this email already exists.")
+        salt, pw_hash = _hash_password(payload.password)
+        new_user = {
+            "id": f"usr_{uuid.uuid4().hex[:12]}",
+            "name": clean_name,
+            "email": clean_email,
+            "salt": salt,
+            "password_hash": pw_hash,
+            "provider": "local",
+            "is_demo": False,
+            "created_at": datetime.datetime.now().isoformat(),
+        }
+        users.append(new_user)
+        _save_users(users)
+    return {"user": _public_user(new_user), "token": _issue_auth_token(new_user)}
+
+
+@app.post("/auth/login")
+async def auth_login(payload: AuthLoginRequest):
+    clean_email = payload.email.strip().lower()
+    with _auth_lock:
+        users = _load_users()
+        match = next((u for u in users if str(u.get("email", "")).lower() == clean_email), None)
+    if not match:
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    _, candidate_hash = _hash_password(payload.password, match.get("salt", ""))
+    if not hmac.compare_digest(candidate_hash, match.get("password_hash", "")):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    return {"user": _public_user(match), "token": _issue_auth_token(match)}
+
+
+@app.post("/auth/demo")
+async def auth_demo():
+    demo_user = {
+        "id": "demo-user",
+        "name": "Demo User",
+        "email": "demo@placementai.com",
+        "provider": "demo",
+        "is_demo": True,
+    }
+    return {"user": _public_user(demo_user), "token": _issue_auth_token(demo_user)}
+
+
+@app.get("/auth/me")
+async def auth_me(request: Request):
+    user_id = _resolve_application_user_id(request)
+    auth_header = request.headers.get("authorization", "")
+    token = auth_header.split(" ", 1)[1].strip()
+    claims = _verify_auth_token(token)
+    return {
+        "user": {
+            "id": user_id,
+            "name": claims.get("name", ""),
+            "email": claims.get("email", ""),
+            "isDemo": bool(claims.get("is_demo", False)),
+        }
+    }
+
+
+@app.patch("/auth/profile")
+async def auth_update_profile(payload: AuthProfileUpdateRequest, request: Request):
+    user_id = _resolve_application_user_id(request)
+    clean_name = payload.name.strip()
+    clean_email = payload.email.strip().lower()
+    if len(clean_name) < 2 or "@" not in clean_email:
+        raise HTTPException(status_code=400, detail="Valid name and email are required.")
+    with _auth_lock:
+        users = _load_users()
+        updated_user = None
+        for u in users:
+            if u.get("id") == user_id:
+                u["name"] = clean_name
+                u["email"] = clean_email
+                updated_user = u
+                break
+        if updated_user is not None:
+            _save_users(users)
+    if updated_user is None:
+        updated_user = {
+            "id": user_id,
+            "name": clean_name,
+            "email": clean_email,
+            "provider": "demo",
+            "is_demo": user_id == "demo-user",
+        }
+    return {"user": _public_user(updated_user), "token": _issue_auth_token(updated_user)}
+
+
+def _resolve_application_user_id(request: Request, explicit_user_id: str = "") -> str:
+    """Derive authenticated user_id strictly from a cryptographically verified Bearer token."""
+    auth_header = request.headers.get("authorization", "").strip()
+    if not auth_header.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Authentication required. Sign in to manage applications.")
+    token = auth_header.split(" ", 1)[1].strip()
+    claims = _verify_auth_token(token)
+    cleaned = stdlib_re.sub(r"[^a-zA-Z0-9_\-@.]", "", str(claims.get("sub", "")).strip())
+    if not cleaned:
+        raise HTTPException(status_code=401, detail="Invalid authentication token.")
+    return cleaned
+
+
 class ApplicationCreate(BaseModel):
     job_title: str
     company: str
     job_url: str = ""
+    external_application_url: str = ""
     job_id: str = ""
     location: str = ""
+    employment_type: str = ""
+    description: str = ""
     match_score: int = 0
     matched_skills: List[str] = []
     missing_skills: List[str] = []
@@ -6588,37 +6932,60 @@ class ApplicationCreate(BaseModel):
     application_answers: Dict = {}
     salary_min: Optional[float] = None
     salary_max: Optional[float] = None
+    submission_status: str = "Saved"
+    date_applied: str = ""
+    user_id: str = ""
 
 
 class ApplicationUpdate(BaseModel):
     status: Optional[str] = None
+    outcome: Optional[str] = None
     notes: Optional[str] = None
     cover_letter: Optional[str] = None
 
 
 @app.post("/applications")
-async def create_application(app: ApplicationCreate):
+async def create_application(app: ApplicationCreate, request: Request):
     """
-    Create a new application record.
-    Checks for duplicates based on job_url or job_id+company.
+    Create a new application record isolated to the authenticated user.
+    Checks for duplicates per user based on job_url, external_application_url, or job_id+company.
     """
-    # Check for duplicate
-    existing = _load_applications()
+    user_id = _resolve_application_user_id(request, app.user_id)
+    safe_external_url = _select_safe_verification_url(app.external_application_url)
+    safe_job_url = _select_safe_verification_url(app.job_url) or str(app.job_url or "").strip()
+
+    existing = [a for a in _load_applications() if a.get("user_id") == user_id]
     for existing_app in existing:
-        if app.job_url and existing_app.get("job_url") == app.job_url:
-            raise HTTPException(status_code=409, detail="Already applied to this job (duplicate URL).")
-        if (app.job_id and existing_app.get("job_id") == app.job_id and
-            app.company and existing_app.get("company") == app.company):
-            raise HTTPException(status_code=409, detail="Already applied to this job (duplicate job ID + company).")
+        if safe_job_url and existing_app.get("job_url") == safe_job_url:
+            raise HTTPException(status_code=409, detail="Application already saved for this job.")
+        if safe_external_url and existing_app.get("external_application_url") == safe_external_url:
+            raise HTTPException(status_code=409, detail="Application already saved for this job.")
+        if (
+            app.job_id
+            and existing_app.get("job_id") == app.job_id
+            and app.company
+            and existing_app.get("company") == app.company
+        ):
+            raise HTTPException(status_code=409, detail="Application already saved for this job.")
 
     now = datetime.datetime.now().isoformat()
+    submission_status = str(app.submission_status or "Saved").strip() or "Saved"
+    date_applied = str(app.date_applied or "").strip()
+    if not date_applied and submission_status != "Saved":
+        date_applied = now
+
     app_data = {
         "app_id": "",
+        "user_id": user_id,
         "job_title": app.job_title,
         "company": app.company,
-        "job_url": app.job_url,
+        "job_url": safe_job_url,
+        "external_application_url": safe_external_url,
+        "verification_url": safe_external_url,
         "job_id": app.job_id,
         "location": app.location,
+        "employment_type": app.employment_type,
+        "description": app.description,
         "match_score": app.match_score,
         "matched_skills": app.matched_skills,
         "missing_skills": app.missing_skills,
@@ -6628,15 +6995,16 @@ async def create_application(app: ApplicationCreate):
         "application_answers": app.application_answers,
         "salary_min": app.salary_min,
         "salary_max": app.salary_max,
-        "status": "Saved",
+        "submission_status": submission_status,
+        "status": submission_status,
+        "outcome": "Awaiting response",
         "notes": "",
         "date_found": now,
-        "date_applied": "",
-        "current_stage": "Saved",
+        "date_applied": date_applied,
+        "current_stage": submission_status,
     }
 
-    # Generate app_id first, then save once
-    raw = f"{app.job_url}{app.company}{app.job_title}{now}"
+    raw = f"{user_id}{safe_job_url}{safe_external_url}{app.company}{app.job_title}{now}"
     app_id = hashlib.md5(raw.encode()).hexdigest()[:16]
     app_data["app_id"] = app_id
 
@@ -6646,25 +7014,36 @@ async def create_application(app: ApplicationCreate):
 
 
 @app.get("/applications")
-async def list_applications():
-    """List all tracked applications."""
-    apps = _load_applications()
+async def list_applications(request: Request):
+    """List all tracked applications belonging to the authenticated user."""
+    user_id = _resolve_application_user_id(request)
+    apps = [a for a in _load_applications() if a.get("user_id") == user_id]
+    for item in apps:
+        if not item.get("submission_status"):
+            item["submission_status"] = item.get("status", "Saved")
+        if not item.get("outcome"):
+            item["outcome"] = "Awaiting response"
     return {"applications": apps, "total": len(apps)}
 
 
 @app.get("/applications/{app_id}")
-async def get_application(app_id: str):
-    """Get a specific application by ID."""
+async def get_application(app_id: str, request: Request):
+    """Get a specific application by ID for the authenticated user."""
+    user_id = _resolve_application_user_id(request)
     filepath = _app_file_path(app_id)
     if not os.path.exists(filepath):
         raise HTTPException(status_code=404, detail="Application not found.")
     with open(filepath, "r", encoding="utf-8") as f:
-        return json.load(f)
+        app_data = json.load(f)
+    if app_data.get("user_id") != user_id:
+        raise HTTPException(status_code=403, detail="You do not have access to this application.")
+    return app_data
 
 
 @app.patch("/applications/{app_id}")
-async def update_application(app_id: str, update: ApplicationUpdate):
-    """Update an application's status or notes."""
+async def update_application(app_id: str, update: ApplicationUpdate, request: Request):
+    """Update an application's status, recruiter outcome, or notes for the authenticated user."""
+    user_id = _resolve_application_user_id(request)
     filepath = _app_file_path(app_id)
     if not os.path.exists(filepath):
         raise HTTPException(status_code=404, detail="Application not found.")
@@ -6672,18 +7051,27 @@ async def update_application(app_id: str, update: ApplicationUpdate):
     with open(filepath, "r", encoding="utf-8") as f:
         app_data = json.load(f)
 
+    if app_data.get("user_id") != user_id:
+        raise HTTPException(status_code=403, detail="You do not have access to this application.")
+
     if update.status:
         valid_statuses = [
             "Saved", "Applying", "Applied", "Assessment", "Interview",
-            "Submitted", "Submitted - Verification Required", "Failed",
-            "Rejected", "Offer",
+            "Submitted", "Submitted - Verification Required", "Manual Verification Required",
+            "Failed", "Rejected", "Offer",
         ]
         if update.status not in valid_statuses:
             raise HTTPException(status_code=400, detail=f"Invalid status. Must be one of: {valid_statuses}")
         app_data["status"] = update.status
+        app_data["submission_status"] = update.status
         app_data["current_stage"] = update.status
-        if update.status == "Applied":
+        if update.status == "Applied" and not app_data.get("date_applied"):
             app_data["date_applied"] = datetime.datetime.now().isoformat()
+
+    if update.outcome is not None:
+        if update.outcome not in _VALID_OUTCOMES:
+            raise HTTPException(status_code=400, detail=f"Invalid outcome. Must be one of: {list(_VALID_OUTCOMES)}")
+        app_data["outcome"] = update.outcome
 
     if update.notes is not None:
         app_data["notes"] = update.notes
@@ -6698,11 +7086,16 @@ async def update_application(app_id: str, update: ApplicationUpdate):
 
 
 @app.delete("/applications/{app_id}")
-async def delete_application(app_id: str):
-    """Delete an application record."""
+async def delete_application(app_id: str, request: Request):
+    """Delete an application record belonging to the authenticated user."""
+    user_id = _resolve_application_user_id(request)
     filepath = _app_file_path(app_id)
     if not os.path.exists(filepath):
         raise HTTPException(status_code=404, detail="Application not found.")
+    with open(filepath, "r", encoding="utf-8") as f:
+        app_data = json.load(f)
+    if app_data.get("user_id") != user_id:
+        raise HTTPException(status_code=403, detail="You do not have access to this application.")
     os.remove(filepath)
     return {"message": "Application deleted."}
 

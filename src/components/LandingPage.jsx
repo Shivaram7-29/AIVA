@@ -138,7 +138,7 @@ const LandingPage = () => {
             onClick={() => navigate('/')}
             className="text-2xl font-semibold tracking-tight text-white"
           >
-            PlacementAI
+            AIVA
           </button>
 
           {/* Center — desktop nav */}

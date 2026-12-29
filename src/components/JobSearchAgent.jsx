@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion as Motion, AnimatePresence } from 'framer-motion';
 import {
   Upload as UploadIcon,
@@ -29,10 +30,15 @@ import {
   Bot,
   MessageSquare,
   Bookmark,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { PageHeader, ErrorBanner, LoadingState, EmptyState, MiniScoreRing } from './ui';
 import { extractError } from '../lib/api';
 import { useAppState } from '../context/AppStateContext';
+import { buildResumeTailorPrompt, copyPromptToClipboard, openChatGpt } from '../lib/resumeTailorPrompt';
+import { selectSafeVerificationUrl } from '../lib/verificationUrl';
+import { ensureAuthToken, getAuthHeaders } from '../lib/session';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
 
@@ -126,7 +132,7 @@ const CandidateProfileCard = ({ profile }) => {
 };
 
 /* ── Job Card — dark glass, monochrome ring ─────────────────── */
-const JobCard = ({ job, onApply }) => {
+const JobCard = ({ job, onApply, onPrepareCoding }) => {
   const [expanded, setExpanded] = useState(false);
   const score = job.match_score || 0;
 
@@ -247,14 +253,37 @@ const JobCard = ({ job, onApply }) => {
           Apply
         </button>
       </div>
+      <div
+        className="px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+        style={{ borderTop: '1px solid rgba(255,255,255,0.05)', background: 'rgba(255,255,255,0.01)' }}
+      >
+        <div className="min-w-0">
+          <p className="text-[12px] font-medium text-white/80 flex items-center gap-1.5">
+            <Code className="w-3.5 h-3.5 text-white/50 flex-shrink-0" strokeWidth={1.5} />
+            Prepare for this Job
+          </p>
+          <p className="text-[11px] text-white/40 mt-0.5 leading-relaxed">
+            Practise coding questions relevant to this job, its technical requirements and likely assessment topics.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => onPrepareCoding(job)}
+          className="vex-btn-secondary px-3.5 py-2 text-[12px] flex items-center gap-1.5 flex-shrink-0 self-start sm:self-center"
+        >
+          <Code className="w-3.5 h-3.5" strokeWidth={1.5} />
+          Prepare for this Job
+        </button>
+      </div>
     </Motion.div>
   );
 };
 
 /* ── Application Modal ─────────────────────────────────────── */
-const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
+const ApplicationModal = ({ job, resumeFile, resumeMeta, onResumeFileSelected, onClose, onTracked }) => {
   const { user } = useAppState();
-  const [step, setStep] = useState('preparing');
+  const [activeFile, setActiveFile] = useState(resumeFile || null);
+  const [step, setStep] = useState(resumeFile ? 'preparing' : 'needsResume');
   const [prep, setPrep] = useState(null);
   const [coverLetter, setCoverLetter] = useState('');
   const [error, setError] = useState('');
@@ -263,6 +292,24 @@ const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
   const [submissionAttempted, setSubmissionAttempted] = useState(false);
   const [missingValues, setMissingValues] = useState({});
   const [submissionResult, setSubmissionResult] = useState(null);
+  const [savingApplication, setSavingApplication] = useState(false);
+  const [savedApplication, setSavedApplication] = useState(false);
+  const [saveMessage, setSaveMessage] = useState('');
+  const [promptCopied, setPromptCopied] = useState(false);
+
+  const tailorPrompt = React.useMemo(() => buildResumeTailorPrompt(job), [job]);
+
+  const handleCopyTailorPrompt = async () => {
+    try {
+      const copied = await copyPromptToClipboard(tailorPrompt);
+      if (copied) {
+        setPromptCopied(true);
+        window.setTimeout(() => setPromptCopied(false), 2000);
+      }
+    } catch {
+      setError('Could not copy prompt to clipboard.');
+    }
+  };
 
   const candidateUser = React.useMemo(() => {
     if (!user || user.isDemo || !user.email) return null;
@@ -270,13 +317,17 @@ const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
   }, [user]);
 
   React.useEffect(() => {
-    if (step === 'preparing') prepareApplication();
+    if (step === 'preparing' && activeFile) prepareApplication(activeFile);
   }, []);
 
-  const prepareApplication = async () => {
+  const prepareApplication = async (fileToUse = activeFile) => {
+    if (!fileToUse) {
+      setStep('needsResume');
+      return;
+    }
     try {
       const formData = new FormData();
-      formData.append('file', resumeFile);
+      formData.append('file', fileToUse);
       formData.append('job', JSON.stringify(job));
       if (candidateUser) {
         formData.append('candidate_user', JSON.stringify(candidateUser));
@@ -287,7 +338,7 @@ const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
       setPrep(data);
 
       const clForm = new FormData();
-      clForm.append('file', resumeFile);
+      clForm.append('file', fileToUse);
       clForm.append('job', JSON.stringify(job));
       const clRes = await fetch(`${API_URL}/application/cover-letter`, { method: 'POST', body: clForm });
       const clData = await clRes.json();
@@ -302,16 +353,21 @@ const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
   const handleConfirmApply = async () => {
     setStep('confirming');
     try {
+      await ensureAuthToken();
       const res = await fetch(`${API_URL}/applications`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
         body: JSON.stringify({
           job_title: job.title, company: job.company, job_url: job.redirect_url || '',
-          job_id: job.job_id || '', location: job.location || '', match_score: job.match_score || 0,
+          external_application_url: selectSafeVerificationUrl(prep?.application_url, job.redirect_url),
+          job_id: job.job_id || '', location: job.location || '',
+          employment_type: job.employment_type || '', description: job.description || '',
+          match_score: job.match_score || 0,
           matched_skills: job.matched_skills || [], missing_skills: job.missing_skills || [],
           experience_match: job.experience_match || '', match_summary: job.match_summary || '',
           cover_letter: coverLetter, application_answers: prep?.application_answers || {},
           salary_min: job.salary_min || null, salary_max: job.salary_max || null,
+          submission_status: 'Saved',
         }),
       });
       const data = await res.json();
@@ -324,15 +380,74 @@ const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
     }
   };
 
+  const saveAgentApplication = async () => {
+    if (!submissionResult || savingApplication || savedApplication) return;
+    setSavingApplication(true);
+    setError('');
+    setSaveMessage('');
+    const safeExternalUrl = selectSafeVerificationUrl(
+      submissionResult.verification_url,
+      agentReview?.external_url,
+      prep?.application_url,
+      job.redirect_url
+    );
+    try {
+      await ensureAuthToken();
+      const res = await fetch(`${API_URL}/applications`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+        body: JSON.stringify({
+          job_title: job.title || '',
+          company: job.company || '',
+          location: job.location || '',
+          employment_type: job.employment_type || '',
+          description: job.description || '',
+          match_summary: job.match_summary || '',
+          job_url: job.redirect_url || '',
+          external_application_url: safeExternalUrl,
+          job_id: job.job_id || job.id || '',
+          match_score: job.match_score || 0,
+          matched_skills: job.matched_skills || [],
+          missing_skills: job.missing_skills || [],
+          experience_match: job.experience_match || '',
+          cover_letter: coverLetter || '',
+          application_answers: prep?.application_answers || {},
+          salary_min: job.salary_min || null,
+          salary_max: job.salary_max || null,
+          submission_status: submissionResult.status || 'Submitted - Verification Required',
+          date_applied: submissionResult.application?.submitted_at || new Date().toISOString(),
+        }),
+      });
+      const data = await res.json();
+      if (res.status === 409) {
+        setSavedApplication(true);
+        setSaveMessage('Application is already saved in your tracker.');
+        return;
+      }
+      if (!res.ok) throw new Error(extractError(data, 'Failed to save application'));
+      setSavedApplication(true);
+      setSaveMessage('Application saved successfully.');
+      if (onTracked) onTracked(data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSavingApplication(false);
+    }
+  };
+
   const startBrowserAgent = async () => {
+    if (!activeFile) {
+      setStep('needsResume');
+      return;
+    }
     setError('');
     setSubmissionAttempted(false);
     setStep('detecting');
     try {
       const formData = new FormData();
-      formData.append('file', resumeFile);
+      formData.append('file', activeFile);
       formData.append('job', JSON.stringify(job));
-      formData.append('prepared', JSON.stringify({ ...prep, resume_filename: resumeFile?.name || 'resume.pdf' }));
+      formData.append('prepared', JSON.stringify({ ...prep, resume_filename: activeFile?.name || 'resume.pdf' }));
       if (candidateUser) {
         formData.append('candidate_user', JSON.stringify(candidateUser));
       }
@@ -413,6 +528,39 @@ const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
         </div>
 
         <div className="flex-1 overflow-y-auto p-6 space-y-5" style={{ background: 'rgba(255,255,255,0.01)' }}>
+          {step === 'needsResume' && (
+            <div className="vex-card p-6 space-y-4 text-center">
+              <FileText className="w-10 h-10 text-white/50 mx-auto" strokeWidth={1.5} />
+              <div>
+                <h4 className="text-[15px] font-medium text-white">Re-select Resume PDF to Continue</h4>
+                <p className="text-[12.5px] text-white/50 mt-1">
+                  Your search results were restored after a page refresh, but the browser does not retain local PDF file handles across reloads.
+                  {resumeMeta?.name ? ` Please re-select ${resumeMeta.name}.` : ''}
+                </p>
+              </div>
+              <label className="vex-btn-primary px-4 py-2 text-[12.5px] inline-flex items-center gap-2 cursor-pointer">
+                <UploadIcon className="w-3.5 h-3.5" />
+                Select Resume PDF
+                <input
+                  type="file"
+                  accept=".pdf"
+                  className="hidden"
+                  onChange={(e) => {
+                    const picked = e.target.files?.[0];
+                    if (!picked || picked.type !== 'application/pdf') {
+                      setError('Only PDF files are accepted.');
+                      return;
+                    }
+                    setError('');
+                    setActiveFile(picked);
+                    if (onResumeFileSelected) onResumeFileSelected(picked);
+                    setStep('preparing');
+                    prepareApplication(picked);
+                  }}
+                />
+              </label>
+            </div>
+          )}
           {step === 'preparing' && <LoadingState message="AI is preparing your application…" subMessage="Mapping your resume to form fields" />}
           {step === 'detecting' && <LoadingState message="Opening the application page…" subMessage="Detecting standard form fields safely" />}
           {error && <ErrorBanner message={error} onDismiss={() => setError('')} />}
@@ -459,6 +607,39 @@ const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
                   </div>
                 </div>
               )}
+              <div className="vex-card p-5">
+                <div className="flex items-center gap-2 mb-1.5">
+                  <Sparkles className="w-4 h-4 text-white/60" strokeWidth={1.5} />
+                  <h4 className="text-[13px] font-medium text-white uppercase tracking-wider">Tailor your resume to this job with AI</h4>
+                </div>
+                <p className="text-[12px] text-white/45 leading-relaxed mb-3">
+                  A prompt written specifically for this job description, including ATS keywords, eligibility requirements and honest resume improvements.
+                </p>
+                <div
+                  className="rounded-lg px-4 py-3 text-[12px] text-white/75 whitespace-pre-wrap leading-relaxed max-h-56 overflow-y-auto font-mono select-all"
+                  style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.06)' }}
+                >
+                  {tailorPrompt}
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5 mt-3">
+                  <button
+                    type="button"
+                    onClick={handleCopyTailorPrompt}
+                    className="vex-btn-secondary px-4 py-2 text-[12px] flex items-center gap-2"
+                  >
+                    {promptCopied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    {promptCopied ? 'Copied!' : 'Copy Prompt'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openChatGpt()}
+                    className="vex-btn-secondary px-4 py-2 text-[12px] flex items-center gap-2"
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Open ChatGPT
+                  </button>
+                </div>
+              </div>
               {prep.information_gaps?.length > 0 && (
                 <div className="rounded-xl px-4 py-3" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
                   <p className="text-[12px] font-medium text-white/70 mb-1">Information Gaps — You may need to fill these manually:</p>
@@ -478,14 +659,29 @@ const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
               )}
               {prep.application_url && (
                 <div className="vex-card p-5">
-                  <div className="flex items-center gap-2 mb-2">
+                  <div className="flex items-center flex-wrap gap-2 mb-2">
                     <Bot className="w-4 h-4 text-white/50" strokeWidth={1.5} />
                     <h4 className="text-[13px] font-medium text-white uppercase tracking-wider">Browser Application Agent</h4>
+                    <span
+                      className="text-[10px] font-medium px-2 py-0.5 rounded-full text-white/70"
+                      style={{
+                        background: 'rgba(255,255,255,0.06)',
+                        border: '1px solid rgba(255,255,255,0.12)',
+                      }}
+                    >
+                      Future Implementation
+                    </span>
                   </div>
-                  <p className="text-[12px] text-white/45 leading-relaxed">
-                    The agent can detect and fill common fields, upload your resume, and pause for CAPTCHA, login, MFA, or anything it cannot safely determine. It will never submit without your confirmation.
+                  <p className="text-[12px] text-white/55 leading-relaxed">
+                    Automated browser-based job application and form submission is planned for a future update.
                   </p>
-                  <button onClick={startBrowserAgent} className="vex-btn-secondary mt-4 px-4 py-2 text-[12px] flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled
+                    aria-disabled="true"
+                    title="Planned for a future update"
+                    className="vex-btn-secondary mt-4 px-4 py-2 text-[12px] flex items-center gap-2 opacity-45 cursor-not-allowed"
+                  >
                     <Zap className="w-3.5 h-3.5" /> Detect & Fill Form
                   </button>
                 </div>
@@ -557,30 +753,81 @@ const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
             </>
           )}
           {step === 'confirming' && <LoadingState message="Saving your application…" subMessage="Adding to your tracker" />}
-          {step === 'submitted' && submissionResult && (
-            <div className="flex flex-col items-center justify-center py-10 gap-4">
-              {submissionResult.status === 'Submitted' ? (
-                <CheckCircle2 className="w-12 h-12 text-emerald-400" strokeWidth={1.5} />
-              ) : submissionResult.status === 'Failed' ? (
-                <AlertCircle className="w-12 h-12 text-red-400" strokeWidth={1.5} />
-              ) : (
-                <AlertCircle className="w-12 h-12 text-amber-400" strokeWidth={1.5} />
-              )}
-              <p className="text-[18px] font-medium text-white">{submissionResult.status}</p>
-              <p className="text-[13px] text-white/60 text-center max-w-md leading-relaxed">{submissionResult.message}</p>
-              {(submissionResult.verification_url || prep?.application_url || job.redirect_url) && (
-                <a
-                  href={submissionResult.verification_url || prep?.application_url || job.redirect_url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="vex-btn-secondary mt-1 px-4 py-2 text-[12px] flex items-center gap-2"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  {submissionResult.status === 'Submitted' ? 'View External Page' : 'Verify Application Manually'}
-                </a>
-              )}
-            </div>
-          )}
+          {step === 'submitted' && submissionResult && (() => {
+            const safeVerificationUrl = selectSafeVerificationUrl(
+              submissionResult.verification_url,
+              agentReview?.external_url,
+              prep?.application_url,
+              job.redirect_url
+            );
+            const isConfirmed = submissionResult.status === 'Submitted';
+            const isFailed = submissionResult.status === 'Failed';
+            return (
+              <div className="flex flex-col items-center justify-center py-8 gap-4">
+                {isConfirmed ? (
+                  <CheckCircle2 className="w-12 h-12 text-emerald-400" strokeWidth={1.5} />
+                ) : isFailed ? (
+                  <AlertCircle className="w-12 h-12 text-red-400" strokeWidth={1.5} />
+                ) : (
+                  <AlertCircle className="w-12 h-12 text-amber-400" strokeWidth={1.5} />
+                )}
+                <div className="text-center space-y-1.5">
+                  <p className="text-[11px] uppercase tracking-wider text-white/40 font-medium">Application Result</p>
+                  <p
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[13px] font-medium ${
+                      isConfirmed
+                        ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                        : isFailed
+                          ? 'bg-red-500/15 text-red-300 border border-red-500/30'
+                          : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                    }`}
+                  >
+                    {submissionResult.status}
+                  </p>
+                </div>
+                <p className="text-[13px] text-white/60 text-center max-w-md leading-relaxed">{submissionResult.message}</p>
+                {saveMessage && (
+                  <div className="rounded-lg px-3.5 py-2 text-[12px] text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
+                    <span>{saveMessage}</span>
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center justify-center gap-2.5 mt-1">
+                  <button
+                    type="button"
+                    onClick={saveAgentApplication}
+                    disabled={savingApplication || savedApplication}
+                    className="vex-btn-primary px-4 py-2 text-[12px] flex items-center gap-2 disabled:opacity-60"
+                  >
+                    {savingApplication ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : savedApplication ? (
+                      <Check className="w-3.5 h-3.5" />
+                    ) : (
+                      <Bookmark className="w-3.5 h-3.5" />
+                    )}
+                    {savedApplication ? 'Application Saved' : savingApplication ? 'Saving…' : 'Save Application'}
+                  </button>
+                  {safeVerificationUrl ? (
+                    <a
+                      href={safeVerificationUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="vex-btn-secondary px-4 py-2 text-[12px] flex items-center gap-2"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      {isConfirmed ? 'View External Page' : 'Verify Application Manually'}
+                    </a>
+                  ) : null}
+                </div>
+                {!safeVerificationUrl && (
+                  <p className="text-[12px] text-amber-300/80 text-center max-w-md leading-relaxed">
+                    The original external application URL is unavailable. Please open the application manually through the original job listing.
+                  </p>
+                )}
+              </div>
+            );
+          })()}
           {step === 'done' && (
             <div className="flex flex-col items-center justify-center py-12 gap-4">
               <Motion.div initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 200, damping: 18 }} className="w-16 h-16 rounded-full flex items-center justify-center" style={{ background: 'rgba(255,255,255,0.08)' }}>
@@ -641,16 +888,22 @@ const ApplicationModal = ({ job, resumeFile, onClose, onTracked }) => {
 
 /* ── MAIN ───────────────────────────────────────────────────── */
 const JobSearchAgent = () => {
-  const [file, setFile] = useState(null);
+  const navigate = useNavigate();
+  const { jobSearchState, updateJobSearchState, resetJobSearchState } = useAppState();
+  const {
+    file,
+    resumeMeta,
+    currentStep,
+    profile,
+    matchedJobs,
+    searchQueries,
+    location,
+    targetRole,
+  } = jobSearchState;
+
   const [isDragging, setIsDragging] = useState(false);
   const [error, setError] = useState('');
-  const [currentStep, setCurrentStep] = useState(0);
   const [isLoading, setIsLoading] = useState(false);
-  const [profile, setProfile] = useState(null);
-  const [matchedJobs, setMatchedJobs] = useState([]);
-  const [searchQueries, setSearchQueries] = useState([]);
-  const [location, setLocation] = useState('India');
-  const [targetRole, setTargetRole] = useState('');
   const [applyingJob, setApplyingJob] = useState(null);
   const fileInputRef = useRef(null);
 
@@ -662,43 +915,58 @@ const JobSearchAgent = () => {
   const handleFileSelect = (e) => validateAndSetFile(e.target.files[0]);
 
   const validateAndSetFile = (selectedFile) => {
-    setError(''); setProfile(null); setMatchedJobs([]); setCurrentStep(0);
-    if (!selectedFile) return;
+    setError('');
+    if (!selectedFile) {
+      resetJobSearchState();
+      return;
+    }
     if (selectedFile.type !== 'application/pdf') { setError('Only PDF files are accepted.'); return; }
     if (selectedFile.size > 5 * 1024 * 1024) { setError('File size must be under 5MB.'); return; }
-    setFile(selectedFile);
+    updateJobSearchState((prev) => ({
+      ...prev,
+      file: selectedFile,
+      resumeMeta: { name: selectedFile.name, size: selectedFile.size, type: selectedFile.type },
+      profile: null,
+      matchedJobs: [],
+      searchQueries: [],
+      currentStep: 0,
+    }));
   };
 
   const removeFile = () => {
-    setFile(null); setError(''); setProfile(null); setMatchedJobs([]); setCurrentStep(0);
+    setError('');
+    resetJobSearchState();
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   /* Pipeline call — unchanged */
   const runPipeline = async () => {
     if (!file) return;
-    setIsLoading(true); setError(''); setCurrentStep(1);
+    setIsLoading(true);
+    setError('');
+    updateJobSearchState({ currentStep: 1 });
     try {
       const formData = new FormData();
       formData.append('file', file);
       formData.append('location', location);
       if (targetRole) formData.append('target_role', targetRole);
 
-      setCurrentStep(1);
+      updateJobSearchState({ currentStep: 1 });
       await new Promise((r) => setTimeout(r, 500));
-      setCurrentStep(2);
+      updateJobSearchState({ currentStep: 2 });
 
       const response = await fetch(`${API_URL}/agent/run`, { method: 'POST', body: formData });
       const data = await response.json();
       if (!response.ok) throw new Error(extractError(data, 'Pipeline failed'));
 
-      setCurrentStep(3);
+      updateJobSearchState({ currentStep: 3 });
       await new Promise((r) => setTimeout(r, 300));
-      setCurrentStep(4);
-
-      setProfile(data.candidate_profile || {});
-      setMatchedJobs(data.matched_jobs || []);
-      setSearchQueries(data.search_queries || []);
+      updateJobSearchState({
+        currentStep: 4,
+        profile: data.candidate_profile || {},
+        matchedJobs: data.matched_jobs || [],
+        searchQueries: data.search_queries || [],
+      });
       try {
         window.localStorage.setItem('placementai_candidate_profile', JSON.stringify(data.candidate_profile || {}));
       } catch {
@@ -708,15 +976,27 @@ const JobSearchAgent = () => {
       if (data.matched_jobs?.length === 0 && data.message) setError(data.message);
     } catch (err) {
       setError(err.message === 'Failed to fetch' ? 'Cannot connect to backend. Make sure FastAPI is running on http://127.0.0.1:8000' : err.message);
-      setCurrentStep(0);
+      updateJobSearchState({ currentStep: 0 });
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleApply = (job) => setApplyingJob(job);
+  const handlePrepareCoding = (job) => {
+    const programmingLanguages = Array.isArray(profile?.programming_languages)
+      ? profile.programming_languages
+      : [];
+    const payload = { job, programmingLanguages };
+    try {
+      window.sessionStorage.setItem('aiva_job_coding_prep_context', JSON.stringify(payload));
+    } catch {
+      // Navigation state still carries the selected job if sessionStorage is unavailable.
+    }
+    navigate('/dashboard/job-coding-prep', { state: payload });
+  };
   const handleAppTracked = () => {};
-  const resetAll = () => { removeFile(); setCurrentStep(0); };
+  const resetAll = () => { removeFile(); };
 
   return (
     <div className="max-w-[1100px] mx-auto space-y-6">
@@ -736,14 +1016,14 @@ const JobSearchAgent = () => {
               <label className="block text-[12px] font-medium text-white/40 mb-1.5">Job Location</label>
               <div className="relative">
                 <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" strokeWidth={1.5} />
-                <input type="text" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="e.g. Bangalore, India, Remote" className="vex-input pl-10" />
+                <input type="text" value={location} onChange={(e) => updateJobSearchState({ location: e.target.value })} placeholder="e.g. Bangalore, India, Remote" className="vex-input pl-10" />
               </div>
             </div>
             <div>
               <label className="block text-[12px] font-medium text-white/40 mb-1.5">Target Role (optional)</label>
               <div className="relative">
                 <Target className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-white/30" strokeWidth={1.5} />
-                <input type="text" value={targetRole} onChange={(e) => setTargetRole(e.target.value)} placeholder="e.g. Python Developer, ML Engineer..." className="vex-input pl-10" />
+                <input type="text" value={targetRole} onChange={(e) => updateJobSearchState({ targetRole: e.target.value })} placeholder="e.g. Python Developer, ML Engineer..." className="vex-input pl-10" />
               </div>
             </div>
           </div>
@@ -754,7 +1034,7 @@ const JobSearchAgent = () => {
               {['Software Engineer', 'Python Developer', 'Data Scientist', 'Full Stack Developer', 'Backend Developer', 'Frontend Developer', 'DevOps Engineer', 'ML Engineer', 'Data Analyst', 'Mobile Developer'].map((role) => (
                 <button
                   key={role}
-                  onClick={() => setTargetRole(role)}
+                  onClick={() => updateJobSearchState({ targetRole: role })}
                   className="text-[12px] px-3 py-1.5 rounded-lg transition-all"
                   style={{
                     background: targetRole === role ? 'rgba(255,255,255,0.1)' : 'transparent',
@@ -845,6 +1125,13 @@ const JobSearchAgent = () => {
       {/* Results */}
       {currentStep === 4 && (
         <Motion.div initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} className="space-y-5">
+          {resumeMeta && !file && (
+            <div className="rounded-xl px-4 py-3 text-[12px] text-white/60 flex items-center justify-between gap-3" style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
+              <span>
+                Restored previous search results ({resumeMeta.name}). Re-select your PDF only if you start Apply or a new search.
+              </span>
+            </div>
+          )}
           <CandidateProfileCard profile={profile} />
 
           {searchQueries.length > 0 && (
@@ -875,7 +1162,7 @@ const JobSearchAgent = () => {
             <div className="space-y-3">
               {matchedJobs.map((job, i) => (
                 <Motion.div key={job.job_id || i} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04, duration: 0.3 }}>
-                  <JobCard job={job} onApply={handleApply} />
+                  <JobCard job={job} onApply={handleApply} onPrepareCoding={handlePrepareCoding} />
                 </Motion.div>
               ))}
             </div>
@@ -915,7 +1202,19 @@ const JobSearchAgent = () => {
 
       <AnimatePresence>
         {applyingJob && (
-          <ApplicationModal job={applyingJob} resumeFile={file} onClose={() => setApplyingJob(null)} onTracked={handleAppTracked} />
+          <ApplicationModal
+            job={applyingJob}
+            resumeFile={file}
+            resumeMeta={resumeMeta}
+            onResumeFileSelected={(picked) =>
+              updateJobSearchState({
+                file: picked,
+                resumeMeta: { name: picked.name, size: picked.size, type: picked.type },
+              })
+            }
+            onClose={() => setApplyingJob(null)}
+            onTracked={handleAppTracked}
+          />
         )}
       </AnimatePresence>
     </div>

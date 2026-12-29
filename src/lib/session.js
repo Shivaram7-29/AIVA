@@ -9,6 +9,8 @@ export const AUTH_SESSION_KEY = 'aiva_auth_session';
 export const REGISTERED_USERS_KEY = 'aiva_registered_users';
 export const USER_SETTINGS_KEY = 'aiva_user_settings';
 
+const API_URL = import.meta.env?.VITE_API_URL || 'http://127.0.0.1:8000';
+
 // Existing module keys (read-only on Dashboard; never mutated here).
 const CANDIDATE_PROFILE_KEY = 'placementai_candidate_profile';
 const APTITUDE_ATTEMPT_KEY = 'placementai_aptitude_active_attempt';
@@ -123,15 +125,36 @@ const readUsers = () => {
   return Array.isArray(list) ? list : [];
 };
 
-const buildSession = (account, provider = 'local') => ({
+const buildSession = (account, provider = 'local', token = '') => ({
   id: account.id,
   name: account.name.trim(),
   email: normalizeEmail(account.email),
   initials: getInitials(account.name, account.email),
   provider,
-  isDemo: provider === 'demo',
+  isDemo: provider === 'demo' || Boolean(account.isDemo),
+  token: token || account.token || '',
   signedInAt: new Date().toISOString(),
 });
+
+export const getAuthHeaders = () => {
+  const session = readSession();
+  if (!session?.token) return {};
+  return { Authorization: `Bearer ${session.token}` };
+};
+
+export const ensureAuthToken = async () => {
+  const current = readSession();
+  if (current?.token) return current.token;
+  if (!current || current.isDemo) {
+    const res = await fetch(`${API_URL}/auth/demo`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.detail || 'Authentication failed.');
+    const session = buildSession(data.user, 'demo', data.token);
+    saveSession(session);
+    return session.token;
+  }
+  return '';
+};
 
 /* ── Auth / Session Adapter ──────────────────────────────────────────────── */
 export const readSession = () => {
@@ -161,52 +184,47 @@ export const clearSession = () => {
 };
 
 export const signUpUser = async ({ name, email, password }) => {
-  await wait(340);
   const cleanName = String(name || '').trim();
   const cleanEmail = normalizeEmail(email);
-  const users = readUsers();
-
-  if (users.some((u) => normalizeEmail(u.email) === cleanEmail)) {
-    throw new Error('An account with this email already exists. Switch to Sign In instead.');
+  const res = await fetch(`${API_URL}/auth/signup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: cleanName, email: cleanEmail, password }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.detail || 'Could not create account.');
   }
-
-  const passwordHash = await hashPassword(password, cleanEmail);
-  const newUser = {
-    id: makeId(),
-    name: cleanName,
-    email: cleanEmail,
-    passwordHash,
-    createdAt: new Date().toISOString(),
-  };
-
-  safeWriteJson(REGISTERED_USERS_KEY, [...users, newUser]);
-  const session = buildSession(newUser, 'local');
+  const session = buildSession(data.user, 'local', data.token);
   return saveSession(session);
 };
 
 export const signInUser = async ({ email, password }) => {
-  await wait(320);
   const cleanEmail = normalizeEmail(email);
-  const users = readUsers();
-  const match = users.find((u) => normalizeEmail(u.email) === cleanEmail);
-
-  if (!match) {
-    throw new Error(
-      'No local account found for this email. Switch to Sign Up to create one, or continue as Demo.'
-    );
+  const res = await fetch(`${API_URL}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: cleanEmail, password }),
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data?.detail || 'Invalid email or password.');
   }
-
-  const candidateHash = await hashPassword(password, cleanEmail);
-  if (candidateHash !== match.passwordHash) {
-    throw new Error('Incorrect password. Please double-check and try again.');
-  }
-
-  const session = buildSession(match, 'local');
+  const session = buildSession(data.user, 'local', data.token);
   return saveSession(session);
 };
 
 export const signInDemoUser = async () => {
-  await wait(240);
+  try {
+    const res = await fetch(`${API_URL}/auth/demo`, { method: 'POST' });
+    const data = await res.json();
+    if (res.ok && data?.token) {
+      return saveSession(buildSession(data.user, 'demo', data.token));
+    }
+  } catch {
+    // Allow demo UI navigation even when backend is offline.
+  }
+  await wait(150);
   const session = buildSession(
     { id: 'demo-user', name: 'Demo User', email: 'demo@placementai.com' },
     'demo'
@@ -214,27 +232,25 @@ export const signInDemoUser = async () => {
   return saveSession(session);
 };
 
-export const updateSessionProfile = ({ name, email }) => {
+export const updateSessionProfile = async ({ name, email }) => {
   const cleanName = String(name || '').trim();
   const cleanEmail = normalizeEmail(email);
   const current = readSession();
-  const users = readUsers();
 
-  if (current) {
-    const prevEmail = normalizeEmail(current.email);
-    const updatedUsers = users.map((u) => {
-      if (u.id === current.id || normalizeEmail(u.email) === prevEmail) {
-        return { ...u, name: cleanName, email: cleanEmail };
-      }
-      return u;
+  if (current?.token) {
+    const res = await fetch(`${API_URL}/auth/profile`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${current.token}`,
+      },
+      body: JSON.stringify({ name: cleanName, email: cleanEmail }),
     });
-    safeWriteJson(REGISTERED_USERS_KEY, updatedUsers);
-    return saveSession({
-      ...current,
-      name: cleanName,
-      email: cleanEmail,
-      initials: getInitials(cleanName, cleanEmail),
-    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data?.detail || 'Could not update profile.');
+    }
+    return saveSession(buildSession(data.user, current.provider || 'local', data.token));
   }
 
   return saveSession(

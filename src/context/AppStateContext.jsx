@@ -12,6 +12,14 @@ import {
   signUpUser,
   updateSessionProfile,
 } from '../lib/session';
+import {
+  clearAllJobSearchStates,
+  clearJobSearchStateForUser,
+  createDefaultJobSearchState,
+  getStorageUserId,
+  readJobSearchState,
+  writeJobSearchState,
+} from '../lib/jobSearchPersistence';
 
 /* ============================================================================
  * PlacementAI (AIVA) — App State Context
@@ -25,6 +33,35 @@ const AppStateContext = createContext(null);
 export const AppStateProvider = ({ children }) => {
   const [user, setUser] = useState(() => readSession());
   const [settings, setSettings] = useState(() => readSettings());
+  const displayUser = user || DEFAULT_USER_FALLBACK;
+  const currentStorageUserId = getStorageUserId(displayUser);
+
+  const [jobSearchState, setJobSearchState] = useState(() => readJobSearchState(displayUser));
+  const [loadedSearchUserId, setLoadedSearchUserId] = useState(currentStorageUserId);
+
+  // Sync jobSearchState when authenticated user changes (prevents cross-user leakage)
+  useEffect(() => {
+    if (loadedSearchUserId !== currentStorageUserId) {
+      setJobSearchState(readJobSearchState(displayUser));
+      setLoadedSearchUserId(currentStorageUserId);
+    }
+  }, [currentStorageUserId, loadedSearchUserId, displayUser]);
+
+  const updateJobSearchState = useCallback(
+    (updater) => {
+      setJobSearchState((prev) => {
+        const next = typeof updater === 'function' ? updater(prev) : { ...prev, ...updater };
+        writeJobSearchState(displayUser, next);
+        return next;
+      });
+    },
+    [displayUser]
+  );
+
+  const resetJobSearchState = useCallback(() => {
+    clearJobSearchStateForUser(displayUser);
+    setJobSearchState(createDefaultJobSearchState(displayUser));
+  }, [displayUser]);
 
   // Apply appearance & reduced-motion attributes immediately on load and updates.
   useEffect(() => {
@@ -51,16 +88,19 @@ export const AppStateProvider = ({ children }) => {
 
   const signOut = useCallback(() => {
     clearSession();
+    clearAllJobSearchStates();
     try {
       window.localStorage.removeItem('placementai_candidate_profile');
+      window.sessionStorage.removeItem('aiva_job_coding_prep_context');
     } catch {
       // Ignore storage removal errors.
     }
+    setJobSearchState(createDefaultJobSearchState(DEFAULT_USER_FALLBACK));
     setUser(null);
   }, []);
 
-  const updateProfile = useCallback((profile) => {
-    const updated = updateSessionProfile(profile);
+  const updateProfile = useCallback(async (profile) => {
+    const updated = await updateSessionProfile(profile);
     setUser(updated);
     return updated;
   }, []);
@@ -80,9 +120,12 @@ export const AppStateProvider = ({ children }) => {
   const value = useMemo(
     () => ({
       user,
-      displayUser: user || DEFAULT_USER_FALLBACK,
+      displayUser,
       isAuthenticated: Boolean(user),
       settings,
+      jobSearchState,
+      updateJobSearchState,
+      resetJobSearchState,
       signIn,
       signUp,
       signInDemo,
@@ -93,7 +136,11 @@ export const AppStateProvider = ({ children }) => {
     }),
     [
       user,
+      displayUser,
       settings,
+      jobSearchState,
+      updateJobSearchState,
+      resetJobSearchState,
       signIn,
       signUp,
       signInDemo,

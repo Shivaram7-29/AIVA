@@ -40,6 +40,8 @@ const sidebarLinks = [
 const ROUTE_TITLES = {
   '/dashboard': { title: 'Overview', subtitle: 'Your AI-powered placement workspace' },
   '/dashboard/job-agent': { title: 'Job Search', subtitle: 'Resume analysis, job ranking & Smart Apply' },
+  '/dashboard/coding-preparations': { title: 'My Coding Preparations', subtitle: 'Saved job-specific coding workspaces' },
+  '/dashboard/job-coding-prep': { title: 'Job Coding Prep', subtitle: 'Role-tailored coding practice & progress' },
   '/dashboard/applications': { title: 'Applications', subtitle: 'Pipeline status and follow-ups' },
   '/dashboard/aptitude': { title: 'Aptitude Test', subtitle: 'TCS NQT-style placement assessment' },
   '/dashboard/coding': { title: 'Coding Round', subtitle: 'Timed programming workspace' },
@@ -142,7 +144,7 @@ const DashboardLayout = () => {
       <aside className="hidden lg:flex vex-sidebar sticky top-0 left-0 z-40 h-screen flex-col flex-shrink-0">
         <div className="vex-sidebar-brand flex items-center gap-2 px-5 border-b vex-divider">
           <span className="text-[19px] font-semibold tracking-[-0.025em] text-ink">
-            PlacementAI
+            AIVA
           </span>
         </div>
 
@@ -197,7 +199,7 @@ const DashboardLayout = () => {
             >
               <div className="vex-sidebar-brand flex items-center gap-2 px-5 border-b vex-divider">
                 <span className="text-[19px] font-semibold tracking-[-0.025em] text-ink">
-                  PlacementAI
+                  AIVA
                 </span>
                 <button
                   type="button"
